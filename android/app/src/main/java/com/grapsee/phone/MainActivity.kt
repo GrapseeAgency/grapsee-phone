@@ -90,7 +90,7 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
                 OutlinedTextField(value=number, onValueChange={ number=it; warning="" }, label={ Text("Phone number") },
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone), singleLine=true, modifier=Modifier.fillMaxWidth(),
                     isError=number.isNotEmpty() && normalized==null,
-                    supportingText={Text(if (number.isNotEmpty() && normalized==null) "Use 1–15 digits and an optional leading +." else "Type, paste, or use the keypad.")})
+                    supportingText={Text(if (number.isNotEmpty() && normalized==null) "Use 1–15 digits. Put + before the country code." else "Type, paste, or use the keypad. Start international numbers with + and the country code.")})
                 val legends = mapOf("2" to "ABC","3" to "DEF","4" to "GHI","5" to "JKL","6" to "MNO","7" to "PQRS","8" to "TUV","9" to "WXYZ","+" to "PREFIX","⌫" to "DELETE")
                 for (row in listOf(listOf("1","2","3"),listOf("4","5","6"),listOf("7","8","9"),listOf("+","0","⌫"))) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -101,7 +101,7 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
                             }, enabled=when(key) { "+" -> number.isEmpty(); "⌫" -> number.isNotEmpty(); else -> number.length < 80 },
                             modifier=Modifier.weight(1f).heightIn(min=58.dp).semantics { contentDescription = when(key) { "⌫" -> "Delete last character"; "+" -> "International prefix plus"; else -> key } },
                             shape=RoundedCornerShape(18.dp), contentPadding=PaddingValues(4.dp)) {
-                                Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                Column(Modifier.clearAndSetSemantics { }, horizontalAlignment=Alignment.CenterHorizontally) {
                                     Text(key,style=MaterialTheme.typography.titleLarge); legends[key]?.let { Text(it,style=MaterialTheme.typography.labelSmall) }
                                 }
                             }
@@ -135,7 +135,11 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
         }
     }
     when(dialog) {
-        "dial" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Continue with this number?")},text={Text(chosen+"\nYour phone app handles the next step.")},
+        "dial" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Check the number")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                val spoken = chosen.map { if (it == '+') "plus" else it.toString() }.joinToString(", ")
+                Text(chosen, modifier=Modifier.clearAndSetSemantics { contentDescription="Number: $spoken" })
+                Text("Opening your phone app does not start a call.")
+            }},
             confirmButton={TextButton(onClick={dialog=""; val n=DialRules.normalize(chosen); if(n==null || !handoff(n)) warning="No compatible phone app is available on this device."}){Text("Open phone app")}},
             dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
         "save" -> AlertDialog(onDismissRequest={if(!busy) dialog=""},title={Text("Save number")},text={Column {

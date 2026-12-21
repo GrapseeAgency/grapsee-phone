@@ -16,7 +16,8 @@ final class HandoffReviewTests: XCTestCase {
 
     private func openReview() {
         // Keypad entry, not a telephone API. All digits belong to the fictional 555-01xx block.
-        for digit in "2025550142" {
+        app.buttons["International prefix plus"].tap()
+        for digit in "12025550142" {
             app.buttons[String(digit)].tap()
         }
         let next = app.buttons["Continue to phone"]

@@ -12,7 +12,7 @@ Grapsee Phone is a native keypad and a small, private list of numbers you choose
 4. Choose **Continue to phone**. Read the number in the confirmation, then cancel or open the system phone app. What happens next depends on your device and its phone service.
 5. In **Saved**, select **Remove** to delete an entry from this app after confirmation. The device address book is not involved.
 
-No account, server or contact access is required. Up to 50 saved numbers stay in the app's own storage. The keypad accepts 1–15 digits, an optional leading plus, and ordinary visual separators. It rejects extensions, letters, star/hash codes, pauses and dial strings rather than sending a changed number. Accepted format does not mean a number is assigned, free to call or reachable.
+No account, server or contact access is required. Up to 50 saved numbers stay in the app's own storage. The keypad accepts 1–15 digits, an optional leading plus, and ordinary visual separators. You can paste Bengali, Arabic-Indic, Eastern Arabic-Indic or fullwidth digits; the confirmation shows exactly the equivalent ASCII number to be shared. It rejects extensions, letters, star/hash codes, pauses and dial strings rather than sending a changed number. Accepted format does not mean a number is assigned, free to call or reachable.
 
 ## Platforms and review
 

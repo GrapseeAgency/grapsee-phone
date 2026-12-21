@@ -7,10 +7,31 @@ object DialRules {
     const val capacity = 50
     fun normalize(raw: String): String? {
         if (raw.length > 80) return null
-        val plain = raw.filterNot { it in " ()-." }
-        val digits = plain.removePrefix("+")
-        if (digits.length !in 1..15 || digits.any { it !in '0'..'9' }) return null
-        return plain
+        val plain = StringBuilder(raw.length)
+        var digitCount = 0
+        for (char in raw) {
+            when (char) {
+                ' ', '(', ')', '-', '.', '\u00A0', '\u202F' -> continue
+                '+', '\uFF0B' -> {
+                    if (plain.isNotEmpty()) return null
+                    plain.append('+')
+                }
+                else -> {
+                    // Map exact decimal blocks, never infer digits from general Unicode numbers.
+                    val digit = when (char) {
+                        in '0'..'9' -> char - '0'
+                        in '\u0660'..'\u0669' -> char - '\u0660'
+                        in '\u06F0'..'\u06F9' -> char - '\u06F0'
+                        in '\u09E6'..'\u09EF' -> char - '\u09E6'
+                        in '\uFF10'..'\uFF19' -> char - '\uFF10'
+                        else -> return null
+                    }
+                    if (++digitCount > 15) return null
+                    plain.append('0' + digit)
+                }
+            }
+        }
+        return if (digitCount > 0) plain.toString() else null
     }
     fun saved(current: List<SavedLine>, raw: String, label: String): List<SavedLine>? {
         val number = normalize(raw) ?: return null

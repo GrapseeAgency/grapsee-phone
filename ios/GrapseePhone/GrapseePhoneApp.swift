@@ -30,7 +30,7 @@ struct PhoneHandoffFixture: View {
             PhoneHome()
                 .environment(\.openURL, OpenURLAction { url in
                     // Reserved fictional NANP number. Nothing, including unexpected input, is forwarded.
-                    guard url.absoluteString == "tel:2025550142" else {
+                    guard url.absoluteString == "tel:+12025550142" else {
                         unexpected += 1
                         return .discarded
                     }

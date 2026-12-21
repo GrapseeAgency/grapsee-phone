@@ -19,11 +19,14 @@ class PhoneHomeTest {
         val opened = mutableListOf<String>()
         ui.setContent { MaterialTheme { PhoneHome(MemoryForTest) { opened.add(it); true } } }
         val field = ui.onNode(hasSetTextAction())
-        field.performTextReplacement("+1 (202) 555-0100")
+        val localizedDraft = "+১\u202F(২০২) ৫৫৫-০১০০"
+        field.performTextReplacement(localizedDraft)
         ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Number: plus, 1, 2, 0, 2, 5, 5, 5, 0, 1, 0, 0").assertExists()
         ui.runOnIdle { assertTrue(opened.isEmpty()) }
         ui.onNodeWithText("Cancel").performClick()
-        field.assertTextContains("+1 (202) 555-0100")
+        field.assertTextContains(localizedDraft)
+        ui.runOnIdle { assertTrue(opened.isEmpty()) }
         ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
         ui.onNodeWithText("Open phone app").performClick()
         ui.runOnIdle { assertEquals(listOf("+12025550100"),opened) }

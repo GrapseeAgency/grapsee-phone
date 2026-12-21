@@ -28,7 +28,7 @@ struct PhoneHome: View {
                             .keyboardType(.phonePad).focused($editingNumber)
                             .font(.title2.monospacedDigit()).textFieldStyle(.roundedBorder)
                             .accessibilityLabel("Phone number")
-                        Text(!number.isEmpty && normalized == nil ? "Use 1–15 digits and an optional leading +." : "Type, paste, or use the keypad.")
+                        Text(!number.isEmpty && normalized == nil ? "Use 1–15 digits. Put + before the country code." : "Type, paste, or use the keypad. Start international numbers with + and the country code.")
                             .font(.footnote).foregroundStyle(.secondary)
                         ForEach(rows,id:\.self) { row in
                             HStack(spacing:10) {
@@ -45,6 +45,7 @@ struct PhoneHome: View {
                                         .background(tint.opacity(0.12),in:RoundedRectangle(cornerRadius:16))
                                     }.buttonStyle(.plain)
                                      .accessibilityLabel(key == "⌫" ? "Delete last character" : (key == "+" ? "International prefix plus" : key))
+                                     .accessibilityHint(key == "+" ? "Adds a plus sign before the country code" : "")
                                      .disabled(key == "⌫" ? number.isEmpty : (key == "+" ? !number.isEmpty : number.utf16.count >= 80))
                                 }
                             }
@@ -104,7 +105,7 @@ struct PhoneHome: View {
                 }
             }
             Button("Cancel",role:.cancel) {}
-        } message: { Text("Your phone app handles the next step.") }
+        } message: { Text("Grapsee Phone does not place calls. Your device handles the next step.") }
         .alert("Remove saved number?",isPresented:$confirmRemove) {
             Button("Remove",role:.destructive) { persist(lines.filter { $0.number != chosen }) }
             Button("Cancel",role:.cancel) {}

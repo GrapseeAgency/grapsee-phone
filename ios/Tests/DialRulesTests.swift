@@ -2,7 +2,18 @@ import XCTest
 @testable import PhoneCore
 final class DialRulesTests: XCTestCase {
     func testNormalize() { XCTAssertEqual(DialRules.normalized("+1 (202) 555-0100"),"+12025550100"); XCTAssertEqual(DialRules.normalized("001"),"001") }
-    func testRejectModifiers() { for value in ["", "+", "*1", "#21#", "1,2", "1;2", "1+23", "１２３","1/2","tel:12","12\n3",String(repeating:"1",count:16)] { XCTAssertNil(DialRules.normalized(value), value) } }
+    func testRejectModifiers() { for value in ["", "+", "*1", "#21#", "1,2", "1;2", "1+23","1/2","tel:12","12\n3",String(repeating:"1",count:16)] { XCTAssertNil(DialRules.normalized(value), value) } }
+    func testLocalizedInternationalPasteHasOneExactReviewNumber() throws {
+        let formats = ["+১\u{202F}(২০২) ৫৫৫-০১০০", "+١\u{00A0}٢٠٢ ٥٥٥ ٠١٠٠", "＋１ (２０２) ５５５-０１００", "+۱ ۲۰۲ ۵۵۵ ۰۱۰۰"]
+        for raw in formats { XCTAssertEqual(DialRules.normalized(raw), "+12025550100", raw) }
+        XCTAssertEqual(DialRules.normalized("০০১"), "001")
+        for raw in ["1\u{202E}23", "1\u{200D}23", "1⁄2", "1٢＋3", "1²2", "+১;২", "tel:+১", "＋+১২"] {
+            XCTAssertNil(DialRules.normalized(raw), raw)
+        }
+        let saved = try XCTUnwrap(DialRules.saved([], raw: formats[0], label: "Fictional line"))
+        XCTAssertEqual(DialRules.saved(saved, raw: formats[3], label: "Updated"),
+                       [SavedLine(number: "+12025550100", name: "Updated")])
+    }
     func testReplaceAndSort() throws {
         let a=try XCTUnwrap(DialRules.saved([],raw:"200",label:" B "))
         let b=try XCTUnwrap(DialRules.saved(a,raw:"100",label:"A"))
