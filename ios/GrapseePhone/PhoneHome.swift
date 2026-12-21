@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct PhoneHome: View {
     @State private var tab = 0
@@ -8,6 +9,7 @@ struct PhoneHome: View {
     @State private var chosen = ""
     @State private var label = ""
     @State private var notice = ""
+    @State private var draftFeedback: String?
     @State private var confirmDial = false
     @State private var confirmRemove = false
     @State private var editing = false
@@ -24,19 +26,28 @@ struct PhoneHome: View {
                 ScrollView {
                     VStack(alignment:.leading,spacing:14) {
                         overline
-                        TextField("Phone number",text:$number)
+                        TextField("Phone number", text: Binding(get: { number }, set: {
+                            number = $0
+                            draftFeedback = nil
+                        }))
                             .keyboardType(.phonePad).focused($editingNumber)
                             .font(.title2.monospacedDigit()).textFieldStyle(.roundedBorder)
                             .accessibilityLabel("Phone number")
-                        Text(!number.isEmpty && normalized == nil ? "Use 1–15 digits. Put + before the country code." : "Type, paste, or use the keypad. Start international numbers with + and the country code.")
+                        Text(draftFeedback ?? keypadHint)
                             .font(.footnote).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("numberDraftStatus")
                         ForEach(rows,id:\.self) { row in
                             HStack(spacing:10) {
                                 ForEach(row,id:\.self) { key in
                                     Button {
                                         editingNumber = false
-                                        if key == "⌫" { if !number.isEmpty { number.removeLast() } }
-                                        else { number += key }
+                                        draftFeedback = nil
+                                        if key == "⌫" {
+                                            if !number.isEmpty {
+                                                number.removeLast()
+                                                if number.isEmpty { reportDraftFeedback("Phone number cleared.") }
+                                            }
+                                        } else { number += key }
                                     } label: {
                                         VStack(spacing:0) {
                                             Text(key).font(.title2.weight(.medium))
@@ -52,7 +63,7 @@ struct PhoneHome: View {
                         }
                         Button {
                             editingNumber=false
-                            if let n=normalized { chosen=n; confirmDial=true }
+                            if let n=normalized { chosen=n; draftFeedback=nil; confirmDial=true }
                         } label: {
                             Label("Continue to phone",systemImage:"phone.fill").frame(maxWidth:.infinity,minHeight:42)
                         }.buttonStyle(.borderedProminent).disabled(normalized == nil)
@@ -62,7 +73,10 @@ struct PhoneHome: View {
                                 chosen=n; label=lines.first(where: { $0.number == n })?.name ?? ""; editing=true
                             }.disabled(normalized == nil || !canSave)
                             Spacer()
-                            Button("Clear") { number="" }.disabled(number.isEmpty)
+                            Button("Clear number") {
+                                number = ""
+                                reportDraftFeedback("Phone number cleared.")
+                            }.disabled(number.isEmpty)
                         }.buttonStyle(.bordered)
                     }.padding()
                 }.navigationTitle("Keypad")
@@ -83,7 +97,7 @@ struct PhoneHome: View {
                             Text(line.name).font(.headline)
                             Text(line.number).font(.body.monospacedDigit())
                             HStack {
-                                Button("Use number") { number=line.number; tab=0 }
+                                Button("Use number") { number=line.number; draftFeedback=nil; tab=0 }
                                 Spacer()
                                 Button("Remove",role:.destructive) { chosen=line.number; confirmRemove=true }
                             }.buttonStyle(.borderless).padding(.vertical,8)
@@ -92,6 +106,7 @@ struct PhoneHome: View {
                 }.navigationTitle("Saved numbers")
             }.tag(1).tabItem { Label("Saved",systemImage:"star") }
         }.tint(tint)
+        .onChange(of: tab) { _ in draftFeedback = nil }
         .task {
             #if DEBUG && targetEnvironment(simulator)
             if PhoneHandoffFixture.isEnabled { lines = []; canSave = false; return }
@@ -104,7 +119,9 @@ struct PhoneHome: View {
                     if !accepted { notice = "The phone handoff was declined or is unavailable." }
                 }
             }
-            Button("Cancel",role:.cancel) {}
+            Button("Cancel",role:.cancel) {
+                reportDraftFeedback("Handoff canceled. Your number is still on the keypad.")
+            }
         } message: { Text("Grapsee Phone does not place calls. Your device handles the next step.") }
         .alert("Remove saved number?",isPresented:$confirmRemove) {
             Button("Remove",role:.destructive) { persist(lines.filter { $0.number != chosen }) }
@@ -130,6 +147,19 @@ struct PhoneHome: View {
             }.presentationDetents([.medium,.large])
         }
     }
+    private var keypadHint: String {
+        if !number.isEmpty && normalized == nil { return "Use 1–15 digits. Put + before the country code." }
+        return "Type, paste, or use the keypad. Start international numbers with + and the country code."
+    }
+
+    private func reportDraftFeedback(_ message: String) {
+        draftFeedback = message
+        // Don't speak the number, and don't interrupt every keypad tap.
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .announcement, argument: message)
+        }
+    }
+
     private var overline: some View { Text("GRAPSEE  /  PHONE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(tint) }
     private func persist(_ next:[SavedLine]) {
         guard canSave else { return }

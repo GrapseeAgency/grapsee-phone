@@ -59,11 +59,16 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
     var label by rememberSaveable { mutableStateOf("") }
     var chosen by rememberSaveable { mutableStateOf("") }
     var warning by remember { mutableStateOf("") }
+    var draftFeedback by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val normalized = DialRules.normalize(number)
     LaunchedEffect(store) {
         val result = withContext(Dispatchers.IO) { runCatching { store.read() } }
         result.onSuccess { lines = it; readable = true }.onFailure { warning = "Saved numbers could not be loaded. Your existing list has not been changed." }
+    }
+    fun cancelDial() {
+        dialog = ""
+        draftFeedback = "Handoff canceled. Your number is still on the keypad."
     }
     fun persist(next: List<SavedLine>) {
         if (!readable || busy) return
@@ -78,7 +83,7 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
     Scaffold(bottomBar = {
         NavigationBar {
             listOf("Keypad" to "▦", "Saved" to "☆").forEachIndexed { i, (title, mark) ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i; warning = "" }, icon = { Text(mark, modifier = Modifier.clearAndSetSemantics { }) }, label = { Text(title) })
+                NavigationBarItem(selected = tab == i, onClick = { tab = i; warning = ""; draftFeedback = null }, icon = { Text(mark, modifier = Modifier.clearAndSetSemantics { }) }, label = { Text(title) })
             }
         }
     }) { insets ->
@@ -87,16 +92,25 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
             Text(if (tab == 0) "Keypad" else "Saved numbers", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             if (warning.isNotEmpty()) Text(warning, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (tab == 0) {
-                OutlinedTextField(value=number, onValueChange={ number=it; warning="" }, label={ Text("Phone number") },
+                OutlinedTextField(value=number, onValueChange={ number=it; warning=""; draftFeedback=null }, label={ Text("Phone number") },
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone), singleLine=true, modifier=Modifier.fillMaxWidth(),
                     isError=number.isNotEmpty() && normalized==null,
-                    supportingText={Text(if (number.isNotEmpty() && normalized==null) "Use 1–15 digits. Put + before the country code." else "Type, paste, or use the keypad. Start international numbers with + and the country code.")})
+                    supportingText={
+                        val feedback = draftFeedback
+                        val hint = if (number.isNotEmpty() && normalized == null)
+                            "Use 1–15 digits. Put + before the country code."
+                        else "Type, paste, or use the keypad. Start international numbers with + and the country code."
+                        Text(feedback ?: hint, modifier=Modifier.semantics {
+                            if (feedback != null) liveRegion = LiveRegionMode.Polite
+                        })
+                    })
                 val legends = mapOf("2" to "ABC","3" to "DEF","4" to "GHI","5" to "JKL","6" to "MNO","7" to "PQRS","8" to "TUV","9" to "WXYZ","+" to "PREFIX","⌫" to "DELETE")
                 for (row in listOf(listOf("1","2","3"),listOf("4","5","6"),listOf("7","8","9"),listOf("+","0","⌫"))) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         row.forEach { key ->
                             FilledTonalButton(onClick={
                                 number = when (key) { "⌫" -> number.dropLast(1); else -> number+key }
+                                draftFeedback = if (key == "⌫" && number.isEmpty()) "Phone number cleared." else null
                                 warning=""
                             }, enabled=when(key) { "+" -> number.isEmpty(); "⌫" -> number.isNotEmpty(); else -> number.length < 80 },
                             modifier=Modifier.weight(1f).heightIn(min=58.dp).semantics { contentDescription = when(key) { "⌫" -> "Delete last character"; "+" -> "International prefix plus"; else -> key } },
@@ -108,10 +122,11 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
                         }
                     }
                 }
-                Button(onClick={ chosen=normalized.orEmpty(); dialog="dial" }, enabled=normalized!=null, modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text("Continue to phone") }
+                Button(onClick={ chosen=normalized.orEmpty(); draftFeedback=null; dialog="dial" }, enabled=normalized!=null, modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text("Continue to phone") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
                     TextButton(onClick={ chosen=normalized.orEmpty(); label=lines.find{ it.number==chosen }?.name.orEmpty(); dialog="save" }, enabled=readable && normalized!=null && !busy) { Text("Save number") }
-                    TextButton(onClick={ number=""; warning="" }, enabled=number.isNotEmpty()) { Text("Clear") }
+                    TextButton(onClick={ number=""; warning=""; draftFeedback="Phone number cleared." },
+                        enabled=number.isNotEmpty()) { Text("Clear number") }
                 }
             } else {
                 Text("Numbers you choose to keep here. Your device contacts are never imported.")
@@ -126,7 +141,7 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
                     OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
                         Text(line.name,style=MaterialTheme.typography.titleMedium); Text(line.number)
                         Row {
-                            TextButton(onClick={ number=line.number; tab=0 }) { Text("Use number") }
+                            TextButton(onClick={ number=line.number; draftFeedback=null; tab=0 }) { Text("Use number") }
                             TextButton(onClick={ chosen=line.number; dialog="remove" },enabled=!busy && readable) { Text("Remove") }
                         }
                     } }
@@ -135,13 +150,13 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
         }
     }
     when(dialog) {
-        "dial" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Check the number")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        "dial" -> AlertDialog(onDismissRequest={cancelDial()},title={Text("Check the number")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 val spoken = chosen.map { if (it == '+') "plus" else it.toString() }.joinToString(", ")
                 Text(chosen, modifier=Modifier.clearAndSetSemantics { contentDescription="Number: $spoken" })
                 Text("Opening your phone app does not start a call.")
             }},
             confirmButton={TextButton(onClick={dialog=""; val n=DialRules.normalize(chosen); if(n==null || !handoff(n)) warning="No compatible phone app is available on this device."}){Text("Open phone app")}},
-            dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
+            dismissButton={TextButton(onClick={cancelDial()}){Text("Cancel")}})
         "save" -> AlertDialog(onDismissRequest={if(!busy) dialog=""},title={Text("Save number")},text={Column {
             Text(chosen); OutlinedTextField(value=label,onValueChange={label=it},label={Text("Name")},singleLine=true)
             Text(if(lines.size>=DialRules.capacity && lines.none{it.number==chosen}) "Your list is full. Remove a number first." else "Up to 40 characters. Saving again updates the name.")

@@ -1,6 +1,8 @@
 package com.grapsee.phone
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.*
@@ -26,7 +28,16 @@ class PhoneHomeTest {
         ui.runOnIdle { assertTrue(opened.isEmpty()) }
         ui.onNodeWithText("Cancel").performClick()
         field.assertTextContains(localizedDraft)
+        assertPoliteStatus("Handoff canceled. Your number is still on the keypad.")
         ui.runOnIdle { assertTrue(opened.isEmpty()) }
+
+        ui.onNodeWithText("Clear number").performScrollTo().performClick()
+        assertPoliteStatus("Phone number cleared.")
+        ui.onNodeWithText("Continue to phone").assertIsNotEnabled()
+        ui.runOnIdle { assertTrue(opened.isEmpty()) }
+
+        field.performScrollTo().performTextReplacement(localizedDraft)
+        ui.onNodeWithText("Phone number cleared.").assertDoesNotExist()
         ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
         ui.onNodeWithText("Open phone app").performClick()
         ui.runOnIdle { assertEquals(listOf("+12025550100"),opened) }
@@ -46,6 +57,11 @@ class PhoneHomeTest {
         ui.onNodeWithText("Remove").performScrollTo().performClick()
         ui.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
         ui.onNodeWithText("No saved numbers yet").assertExists()
+    }
+    private fun assertPoliteStatus(message: String) {
+        val status = ui.onNode(hasText(message) and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion),
+            useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, status.config[SemanticsProperties.LiveRegion])
     }
     private val MemoryForTest = Memory()
 }

@@ -33,6 +33,24 @@ final class HandoffReviewTests: XCTestCase {
         XCTAssertFalse(app.buttons["Open phone app"].exists)
         XCTAssertEqual(receipt.label, "Accepted: 0, unexpected: 0")
         XCTAssertEqual(app.state, .runningForeground)
+
+        assertDraftStatus("Handoff canceled. Your number is still on the keypad.")
+        let clear = app.buttons["Clear number"]
+        if !clear.isHittable { app.swipeUp() }
+        XCTAssertTrue(clear.isHittable)
+        clear.tap()
+        let next = app.buttons["Continue to phone"]
+        XCTAssertTrue(next.exists)
+        XCTAssertFalse(next.isEnabled)
+        assertDraftStatus("Phone number cleared.")
+        XCTAssertEqual(receipt.label, "Accepted: 0, unexpected: 0")
+    }
+
+    private func assertDraftStatus(_ expected: String) {
+        let status = app.staticTexts["numberDraftStatus"]
+        if !status.isHittable { app.swipeDown() }
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertEqual(status.label, expected)
     }
 
     func testConfirmRequestsExactlyOneFakeHandoff() {
