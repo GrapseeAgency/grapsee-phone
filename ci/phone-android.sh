@@ -10,5 +10,5 @@ javac -version 2>&1 | grep -Eq '^javac 17([.]|$)'
 test -f "$ANDROID_HOME/platforms/android-35/android.jar" || { echo 'API 35 is not installed' >&2; exit 1; }
 test -d "$ANDROID_HOME/build-tools/35.0.0" || { echo 'Build Tools 35.0.0 are not installed' >&2; exit 1; }
 ./gradlew --no-daemon --console=plain -Pandroid.builder.sdkDownload=false \
-  :app:testDebugUnitTest :app:assembleDebug
+  :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 python3 ../ci/phone-results.py android "$PWD/app/build"

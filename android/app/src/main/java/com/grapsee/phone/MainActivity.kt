@@ -18,6 +18,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -61,12 +65,27 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
     var warning by remember { mutableStateOf("") }
     var draftFeedback by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val editorFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    var editorFocused by remember { mutableStateOf(false) }
+    var reviewStartedFromEditor by rememberSaveable { mutableStateOf(false) }
+    var restoreEditorOnClose by remember { mutableStateOf(false) }
     val normalized = DialRules.normalize(number)
+    LaunchedEffect(dialog, tab, restoreEditorOnClose) {
+        if (dialog.isEmpty() && tab == 0 && restoreEditorOnClose) {
+            // Wait until the review window is gone before requesting input focus.
+            withFrameNanos { }
+            editorFocus.requestFocus()
+            restoreEditorOnClose = false
+        }
+    }
     LaunchedEffect(store) {
         val result = withContext(Dispatchers.IO) { runCatching { store.read() } }
         result.onSuccess { lines = it; readable = true }.onFailure { warning = "Saved numbers could not be loaded. Your existing list has not been changed." }
     }
     fun cancelDial() {
+        restoreEditorOnClose = reviewStartedFromEditor
+        reviewStartedFromEditor = false
         dialog = ""
         draftFeedback = "Handoff canceled. Your number is still on the keypad."
     }
@@ -83,7 +102,7 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
     Scaffold(bottomBar = {
         NavigationBar {
             listOf("Keypad" to "▦", "Saved" to "☆").forEachIndexed { i, (title, mark) ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i; warning = ""; draftFeedback = null }, icon = { Text(mark, modifier = Modifier.clearAndSetSemantics { }) }, label = { Text(title) })
+                NavigationBarItem(selected = tab == i, onClick = { tab = i; warning = ""; draftFeedback = null; restoreEditorOnClose = false }, icon = { Text(mark, modifier = Modifier.clearAndSetSemantics { }) }, label = { Text(title) })
             }
         }
     }) { insets ->
@@ -93,7 +112,8 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
             if (warning.isNotEmpty()) Text(warning, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (tab == 0) {
                 OutlinedTextField(value=number, onValueChange={ number=it; warning=""; draftFeedback=null }, label={ Text("Phone number") },
-                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone), singleLine=true, modifier=Modifier.fillMaxWidth(),
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone), singleLine=true,
+                    modifier=Modifier.fillMaxWidth().focusRequester(editorFocus).onFocusChanged { editorFocused = it.isFocused },
                     isError=number.isNotEmpty() && normalized==null,
                     supportingText={
                         val feedback = draftFeedback
@@ -109,6 +129,7 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         row.forEach { key ->
                             FilledTonalButton(onClick={
+                                if (editorFocused) focusManager.clearFocus(force = true)
                                 number = when (key) { "⌫" -> number.dropLast(1); else -> number+key }
                                 draftFeedback = if (key == "⌫" && number.isEmpty()) "Phone number cleared." else null
                                 warning=""
@@ -122,7 +143,15 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
                         }
                     }
                 }
-                Button(onClick={ chosen=normalized.orEmpty(); draftFeedback=null; dialog="dial" }, enabled=normalized!=null, modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text("Continue to phone") }
+                Button(onClick={
+                    val reviewed = normalized ?: return@Button
+                    restoreEditorOnClose = false
+                    reviewStartedFromEditor = editorFocused
+                    if (reviewStartedFromEditor) focusManager.clearFocus(force = true)
+                    chosen = reviewed
+                    draftFeedback = null
+                    dialog = "dial"
+                }, enabled=normalized!=null, modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text("Continue to phone") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
                     TextButton(onClick={ chosen=normalized.orEmpty(); label=lines.find{ it.number==chosen }?.name.orEmpty(); dialog="save" }, enabled=readable && normalized!=null && !busy) { Text("Save number") }
                     TextButton(onClick={ number=""; warning=""; draftFeedback="Phone number cleared." },
@@ -155,7 +184,7 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
                 Text(chosen, modifier=Modifier.clearAndSetSemantics { contentDescription="Number: $spoken" })
                 Text("Opening your phone app does not start a call.")
             }},
-            confirmButton={TextButton(onClick={dialog=""; val n=DialRules.normalize(chosen); if(n==null || !handoff(n)) warning="No compatible phone app is available on this device."}){Text("Open phone app")}},
+            confirmButton={TextButton(onClick={reviewStartedFromEditor=false; dialog=""; val n=DialRules.normalize(chosen); if(n==null || !handoff(n)) warning="No compatible phone app is available on this device."}){Text("Open phone app")}},
             dismissButton={TextButton(onClick={cancelDial()}){Text("Cancel")}})
         "save" -> AlertDialog(onDismissRequest={if(!busy) dialog=""},title={Text("Save number")},text={Column {
             Text(chosen); OutlinedTextField(value=label,onValueChange={label=it},label={Text("Name")},singleLine=true)

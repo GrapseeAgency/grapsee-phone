@@ -53,13 +53,21 @@ class CIContracts(unittest.TestCase):
         self.root = Path(temp.name)
         self.apk = self.root / "outputs/apk/debug/app-debug.apk"
         self.apk.parent.mkdir(parents=True)
+        self.android_test = self.root / "outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+        self.android_test.parent.mkdir(parents=True)
         self.xml = self.root / "test-results/testDebugUnitTest/TEST-com.grapsee.phone.DialRulesTest.xml"
         self.xml.parent.mkdir(parents=True)
 
-    def prepare(self, count=4, x="", entries=("AndroidManifest.xml", "classes.dex")):
+    def prepare(self, count=4, x="", entries=("AndroidManifest.xml", "classes.dex"), instrumentation=True):
         with ZipFile(self.apk, "w") as z:
             for name in entries:
                 z.writestr(name, b"synthetic shape only")
+        if instrumentation:
+            with ZipFile(self.android_test, "w") as z:
+                z.writestr("AndroidManifest.xml", b"synthetic test manifest")
+                z.writestr("classes.dex", b"synthetic unmatched library")
+                z.writestr("classes2.dex", b"Lcom/grapsee/phone/PhoneHomeTest;\0"
+                           b"confirmationIsRequiredAndCancellationKeepsDraft\0happySaveRecallAndRemoveNeverHandOff")
         self.xml.write_text("<testsuite>"+"".join(f'<testcase name="case{n}">{x}</testcase>' for n in range(count))+"</testsuite>")
 
     def test_shapes_accept(self):
@@ -70,6 +78,19 @@ class CIContracts(unittest.TestCase):
     def test_missing_bytecode_fails(self):
         self.prepare(entries=("AndroidManifest.xml",))
         with self.assertRaises(ValueError):
+            check(self.root)
+
+    def test_missing_instrumentation_apk_fails(self):
+        self.prepare(instrumentation=False)
+        with self.assertRaises(FileNotFoundError):
+            check(self.root)
+
+    def test_instrumentation_apk_without_named_methods_fails(self):
+        self.prepare(instrumentation=False)
+        with ZipFile(self.android_test, "w") as z:
+            z.writestr("AndroidManifest.xml", b"synthetic test manifest")
+            z.writestr("classes.dex", b"Lcom/grapsee/phone/PhoneHomeTest;\0confirmationIsRequiredAndCancellationKeepsDraft")
+        with self.assertRaisesRegex(ValueError, "does not package the named PhoneHomeTest suite"):
             check(self.root)
 
     def test_zero_or_partial_report_fails(self):

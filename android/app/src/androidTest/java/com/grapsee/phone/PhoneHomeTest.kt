@@ -2,6 +2,7 @@ package com.grapsee.phone
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,12 +23,14 @@ class PhoneHomeTest {
         ui.setContent { MaterialTheme { PhoneHome(MemoryForTest) { opened.add(it); true } } }
         val field = ui.onNode(hasSetTextAction())
         val localizedDraft = "+১\u202F(২০২) ৫৫৫-০১০০"
+        field.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
         field.performTextReplacement(localizedDraft)
         ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
+        field.assertIsNotFocused()
         ui.onNodeWithContentDescription("Number: plus, 1, 2, 0, 2, 5, 5, 5, 0, 1, 0, 0").assertExists()
         ui.runOnIdle { assertTrue(opened.isEmpty()) }
         ui.onNodeWithText("Cancel").performClick()
-        field.assertTextContains(localizedDraft)
+        field.assertIsFocused().assertTextContains(localizedDraft)
         assertPoliteStatus("Handoff canceled. Your number is still on the keypad.")
         ui.runOnIdle { assertTrue(opened.isEmpty()) }
 
@@ -38,6 +41,14 @@ class PhoneHomeTest {
 
         field.performScrollTo().performTextReplacement(localizedDraft)
         ui.onNodeWithText("Phone number cleared.").assertDoesNotExist()
+        // Use the app keypad in touch mode so this review did not start in the system editor.
+        ui.onNodeWithContentDescription("0").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Delete last character").performScrollTo().performClick()
+        field.assertIsNotFocused()
+        ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
+        ui.onNodeWithText("Cancel").performClick()
+        field.assertIsNotFocused().assertTextContains(localizedDraft)
+        ui.runOnIdle { assertTrue(opened.isEmpty()) }
         ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
         ui.onNodeWithText("Open phone app").performClick()
         ui.runOnIdle { assertEquals(listOf("+12025550100"),opened) }

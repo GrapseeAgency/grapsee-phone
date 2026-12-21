@@ -1,21 +1,39 @@
 """Fail closed when CI produced no artifacts, or skipped the named regression suite."""
 from pathlib import Path
+import re
 import sys
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 
-def android(build):
-    with ZipFile(build / "outputs/apk/debug/app-debug.apk") as apk:
+PHONE_UI_MARKERS = (
+    b"Lcom/grapsee/phone/PhoneHomeTest;",
+    b"confirmationIsRequiredAndCancellationKeepsDraft",
+    b"happySaveRecallAndRemoveNeverHandOff",
+)
+
+
+def verify_apk(path, markers=()):
+    with ZipFile(path) as apk:
         names = set(apk.namelist())
         if not {"AndroidManifest.xml", "classes.dex"} <= names or apk.testzip() is not None:
-            raise ValueError("Invalid debug APK")
+            raise ValueError(f"Invalid APK: {path.name}")
+        if markers:
+            dex = (apk.read(name) for name in names if re.fullmatch(r"classes(?:[0-9]+)?\.dex", name))
+            if not any(all(marker in payload for marker in markers) for payload in dex):
+                raise ValueError("Instrumentation APK does not package the named PhoneHomeTest suite")
+
+
+def android(build):
+    verify_apk(build / "outputs/apk/debug/app-debug.apk")
+    verify_apk(build / "outputs/apk/androidTest/debug/app-debug-androidTest.apk", PHONE_UI_MARKERS)
     suite = ET.parse(build / "test-results/testDebugUnitTest/TEST-com.grapsee.phone.DialRulesTest.xml")
     cases = suite.findall(".//testcase")
     if len(cases) < 4 or any(c.find(tag) is not None for c in cases
                             for tag in ("error", "failure", "skipped")):
         raise ValueError("Expected at least four passing, unskipped Android rule tests")
     print(f"Verified a readable debug APK and {len(cases)} Android rule tests.")
+    print("Compiled instrumentation APK and verified the two packaged PhoneHomeTest methods; not run on Android.")
 
 
 if __name__ == "__main__":
