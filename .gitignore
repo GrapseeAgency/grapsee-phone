@@ -1,0 +1,14 @@
+.gradle/
+.gradle-cache/
+**/build/
+local.properties
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+.DS_Store
+xcuserdata/
+DerivedData/
+.swiftpm/
+.build/
+__pycache__/

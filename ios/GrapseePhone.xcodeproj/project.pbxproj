@@ -1,0 +1,43 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+000000000000000000000023 = { isa = PBXFileReference; lastKnownFileType = text.xml; path = "PrivacyInfo.xcprivacy"; sourceTree = "<group>"; };
+00000000000000000000002D = { isa = PBXBuildFile; fileRef = 000000000000000000000023; };
+00000000000000000000001E = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GrapseePhoneApp.swift"; sourceTree = "<group>"; };
+000000000000000000000028 = { isa = PBXBuildFile; fileRef = 00000000000000000000001E; };
+00000000000000000000001F = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhoneHome.swift"; sourceTree = "<group>"; };
+000000000000000000000029 = { isa = PBXBuildFile; fileRef = 00000000000000000000001F; };
+000000000000000000000020 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Core/DialRules.swift"; sourceTree = "<group>"; };
+00000000000000000000002A = { isa = PBXBuildFile; fileRef = 000000000000000000000020; };
+000000000000000000000021 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineStore.swift"; sourceTree = "<group>"; };
+00000000000000000000002B = { isa = PBXBuildFile; fileRef = 000000000000000000000021; };
+000000000000000000000022 = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
+00000000000000000000002C = { isa = PBXBuildFile; fileRef = 000000000000000000000022; };
+000000000000000000000001 = { isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1600; }; buildConfigurationList = 00000000000000000000003C; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = 000000000000000000000002; productRefGroup = 000000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (00000000000000000000000A,0000000000000000000000A0); };
+000000000000000000000002 = { isa = PBXGroup; children = (000000000000000000000003,0000000000000000000000A1,000000000000000000000004); sourceTree = "<group>"; };
+000000000000000000000003 = { isa = PBXGroup; children = (00000000000000000000001E,00000000000000000000001F,000000000000000000000020,000000000000000000000021,000000000000000000000022,000000000000000000000023); path = GrapseePhone; sourceTree = "<group>"; };
+000000000000000000000004 = { isa = PBXGroup; children = (000000000000000000000005,0000000000000000000000A3); name = Products; sourceTree = "<group>"; };
+000000000000000000000005 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GrapseePhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+00000000000000000000000A = { isa = PBXNativeTarget; buildConfigurationList = 00000000000000000000003D; buildPhases = (00000000000000000000000B,00000000000000000000000C,00000000000000000000000D); buildRules = (); dependencies = (); name = GrapseePhone; productName = GrapseePhone; productReference = 000000000000000000000005; productType = "com.apple.product-type.application"; };
+00000000000000000000000B = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000028,000000000000000000000029,00000000000000000000002A,00000000000000000000002B); runOnlyForDeploymentPostprocessing = 0; };
+00000000000000000000000C = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+00000000000000000000000D = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000002C,00000000000000000000002D); runOnlyForDeploymentPostprocessing = 0; };
+00000000000000000000003C = { isa = XCConfigurationList; buildConfigurations = (000000000000000000000046,000000000000000000000047); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+00000000000000000000003D = { isa = XCConfigurationList; buildConfigurations = (000000000000000000000048,000000000000000000000049); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+000000000000000000000046 = { isa = XCBuildConfiguration; name = Debug; buildSettings = { IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; CLANG_ENABLE_MODULES = YES; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG"; }; };
+000000000000000000000047 = { isa = XCBuildConfiguration; name = Release; buildSettings = { IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; CLANG_ENABLE_MODULES = YES; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; };
+000000000000000000000048 = { isa = XCBuildConfiguration; name = Debug; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Grapsee Phone"; INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities"; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; MARKETING_VERSION = 0.1.0; PRODUCT_BUNDLE_IDENTIFIER = com.grapsee.phone; PRODUCT_NAME = GrapseePhone; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; TARGETED_DEVICE_FAMILY = "1,2"; }; };
+000000000000000000000049 = { isa = XCBuildConfiguration; name = Release; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Grapsee Phone"; INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities"; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; MARKETING_VERSION = 0.1.0; PRODUCT_BUNDLE_IDENTIFIER = com.grapsee.phone; PRODUCT_NAME = GrapseePhone; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; TARGETED_DEVICE_FAMILY = "1,2"; }; };
+0000000000000000000000A0 = { isa = PBXNativeTarget; buildConfigurationList = 0000000000000000000000AA; buildPhases = (0000000000000000000000A5,0000000000000000000000A6,0000000000000000000000A7); buildRules = (); dependencies = (0000000000000000000000A8); name = GrapseePhoneUITests; productName = GrapseePhoneUITests; productReference = 0000000000000000000000A3; productType = "com.apple.product-type.bundle.ui-testing"; };
+0000000000000000000000A1 = { isa = PBXGroup; children = (0000000000000000000000A2); path = GrapseePhoneUITests; sourceTree = "<group>"; };
+0000000000000000000000A2 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandoffReviewTests.swift; sourceTree = "<group>"; };
+0000000000000000000000A3 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GrapseePhoneUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+0000000000000000000000A4 = { isa = PBXBuildFile; fileRef = 0000000000000000000000A2; };
+0000000000000000000000A5 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0000000000000000000000A4); runOnlyForDeploymentPostprocessing = 0; };
+0000000000000000000000A6 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+0000000000000000000000A7 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+0000000000000000000000A8 = { isa = PBXTargetDependency; target = 00000000000000000000000A; targetProxy = 0000000000000000000000A9; };
+0000000000000000000000A9 = { isa = PBXContainerItemProxy; containerPortal = 000000000000000000000001; proxyType = 1; remoteGlobalIDString = 00000000000000000000000A; remoteInfo = GrapseePhone; };
+0000000000000000000000AA = { isa = XCConfigurationList; buildConfigurations = (0000000000000000000000AB,0000000000000000000000AC); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+0000000000000000000000AB = { isa = XCBuildConfiguration; name = Debug; buildSettings = { GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; PRODUCT_BUNDLE_IDENTIFIER = com.grapsee.phone.uitests; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = iphonesimulator; TARGETED_DEVICE_FAMILY = "1"; TEST_TARGET_NAME = GrapseePhone; }; };
+0000000000000000000000AC = { isa = XCBuildConfiguration; name = Release; buildSettings = { GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; PRODUCT_BUNDLE_IDENTIFIER = com.grapsee.phone.uitests; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = iphonesimulator; TARGETED_DEVICE_FAMILY = "1"; TEST_TARGET_NAME = GrapseePhone; }; };
+}; rootObject = 000000000000000000000001; }

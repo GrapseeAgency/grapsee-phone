@@ -1,0 +1,46 @@
+import XCTest
+
+final class HandoffReviewTests: XCTestCase {
+    private var app: XCUIApplication!
+    private var receipt: XCUIElement { app.staticTexts["syntheticHandoffReceipt"] }
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["--synthetic-handoff-ui", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        // Never tap a handoff button unless the fake is present and idle.
+        XCTAssertTrue(receipt.waitForExistence(timeout: 10))
+        XCTAssertEqual(receipt.label, "Accepted: 0, unexpected: 0")
+    }
+
+    private func openReview() {
+        // Keypad entry, not a telephone API. All digits belong to the fictional 555-01xx block.
+        for digit in "2025550142" {
+            app.buttons[String(digit)].tap()
+        }
+        let next = app.buttons["Continue to phone"]
+        if !next.isHittable { app.swipeUp() }
+        XCTAssertTrue(next.isHittable)
+        next.tap()
+        XCTAssertTrue(app.buttons["Open phone app"].waitForExistence(timeout: 5))
+    }
+
+    func testCancelDoesNotRequestHandoff() {
+        openReview()
+        app.buttons["Cancel"].tap()
+        XCTAssertFalse(app.buttons["Open phone app"].exists)
+        XCTAssertEqual(receipt.label, "Accepted: 0, unexpected: 0")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    func testConfirmRequestsExactlyOneFakeHandoff() {
+        openReview()
+        app.buttons["Open phone app"].tap()
+        let expected = NSPredicate(format: "label == %@", "Accepted: 1, unexpected: 0")
+        let received = XCTNSPredicateExpectation(predicate: expected, object: receipt)
+        XCTAssertEqual(XCTWaiter.wait(for: [received], timeout: 5), .completed)
+        XCTAssertFalse(app.buttons["Open phone app"].exists)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+}
