@@ -2,14 +2,29 @@
 
 This is a source preview, not a release certificate. All examples used synthetic phone numbers. None of the checks placed calls, opened a production account, or accessed device contacts or call logs.
 
-| Check | Evidence for this source preview |
+## GitHub Actions verification (2026-12-21 UTC)
+
+[Phone native checks #50724062334](https://github.com/GrapseeAgency/grapsee-phone/actions/runs/50724062334) passed both jobs on [`1992793759d2ef2a6b96c57b1c37cc9b0fc20f89`](https://github.com/GrapseeAgency/grapsee-phone/commit/1992793759d2ef2a6b96c57b1c37cc9b0fc20f89). This is the tested code revision, not the documentation commit that records these results.
+
+| Check | Result |
+| --- | --- |
+| [Android debug build and JVM unit tests](https://github.com/GrapseeAgency/grapsee-phone/actions/runs/50724062334/job/156522707289) | The Kotlin/Compose app built successfully, the runner verified the debug APK, and **4/4 JVM rule tests passed**. No instrumented Android UI tests were run. |
+| [iOS unsigned simulator build, core tests and fake-handoff UI](https://github.com/GrapseeAgency/grapsee-phone/actions/runs/50724062334/job/156522707088) | The Swift/SwiftUI app built, installed and launched on a disposable iPhone simulator. **4/4 PhoneCore rule tests** and **2/2 UI tests passed**: cancel requested no handoff; confirm requested exactly one simulated handoff. The fake did not pass a number to the system dialer. |
+
+No real calls were placed and no physical devices were tested. The run published no downloadable APK or IPA. These checks do not verify a signed release or a Play Store or App Store listing.
+
+## Earlier local verification (before GitHub Actions)
+
+The following rows record the pre-publication Linux host run. Its limitations describe that run, not the hosted verification above.
+
+| Check | Evidence from the earlier local run |
 | --- | --- |
 | Android rules | Compiled the actual `DialRules.kt` and shipped `DialRulesTest.kt` using Kotlin/JVM 1.9.24 on JDK 17; **4/4 JUnit 4 tests passed**. The app build declares Kotlin 2.1.21 and has not been substituted by this host test. |
 | iOS rules | `swift test` with Swift 6.4.4 on Linux: **4/4 XCTest methods passed** against the actual Swift source. |
 | Cross-platform number handling | `scripts/check-parity.sh`: the actual two native rule implementations each passed **31/31** identical UTF-8 vectors. Includes Bangladeshi/US formatting, invalid control characters and fixed-length bounds. |
 | iOS source checks | All Swift sources parsed. The actual Foundation rules and file store type-checked together on Linux. The Xcode project and privacy manifest passed `plutil -lint`; shared scheme XML references and declared assets passed the project check. None of these verifies SwiftUI type checking against the Apple SDK. |
 | Android packaging setup | Official Gradle 8.10.2 wrapper generated, SHA-256 pinned. Source manifest, number handoff action, asset references and project structure checked. |
-| Device and package checks | **Not run**: Android APK build, two instrumented Compose tests, Xcode simulator build, visual review, accessibility-reader audit, real-device storage lifecycle and native system handoff. The test machine lacked an installed Android platform and an Apple SDK/Xcode. No APK or IPA is included. |
+| Historical host limitations | **Not run on this Linux host**: Android APK build, two instrumented Compose tests, Xcode simulator build, visual review, accessibility-reader audit, real-device storage lifecycle and native system handoff. The test machine lacked an installed Android platform and an Apple SDK/Xcode. This local check produced no APK or IPA. |
 
 ## Before calling this a release
 
