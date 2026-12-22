@@ -18,7 +18,8 @@ struct PhoneHome: View {
     private let tint = Color("PhoneAccent")
     private let rows = [["1","2","3"],["4","5","6"],["7","8","9"],["+","0","⌫"]]
     private let legends = ["2":"ABC","3":"DEF","4":"GHI","5":"JKL","6":"MNO","7":"PQRS","8":"TUV","9":"WXYZ","+":"PREFIX","⌫":"DELETE"]
-    private var normalized: String? { DialRules.normalized(number) }
+    private var draft: DialRules.Draft { DialRules.inspect(number) }
+    private var normalized: String? { draft.number }
 
     var body: some View {
         TabView(selection: $tab) {
@@ -148,6 +149,9 @@ struct PhoneHome: View {
         }
     }
     private var keypadHint: String {
+        if draft.requiresInternationalFormat {
+            return "Check the (0). Enter the international number exactly as it should be dialed."
+        }
         if !number.isEmpty && normalized == nil { return "Use 1–15 digits. Put + before the country code." }
         return "Type, paste, or use the keypad. Start international numbers with + and the country code."
     }

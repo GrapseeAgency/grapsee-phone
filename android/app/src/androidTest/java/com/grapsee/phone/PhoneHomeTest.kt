@@ -20,10 +20,20 @@ class PhoneHomeTest {
     }
     @Test fun confirmationIsRequiredAndCancellationKeepsDraft() {
         val opened = mutableListOf<String>()
-        ui.setContent { MaterialTheme { PhoneHome(MemoryForTest) { opened.add(it); true } } }
+        ui.setContent { MaterialTheme { PhoneHome(MemoryForTest) {
+            opened.add(it)
+            opened.size == 2 // Reject, accept, reject. These requests never open an Intent.
+        } } }
         val field = ui.onNode(hasSetTextAction())
         val localizedDraft = "+১\u202F(২০২) ৫৫৫-০১০০"
         field.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        field.performTextReplacement("+১ (০) (২০২) ৫৫৫-০১০০")
+        ui.onNodeWithText("Check the (0). Enter the international number exactly as it should be dialed.",
+            useUnmergedTree = true).assertExists()
+        ui.onNodeWithText("Continue to phone").assertIsNotEnabled()
+        ui.onNodeWithText("Save number").assertIsNotEnabled()
+        ui.runOnIdle { assertTrue(opened.isEmpty()) }
+
         field.performTextReplacement(localizedDraft)
         ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
         field.assertIsNotFocused()
@@ -49,9 +59,26 @@ class PhoneHomeTest {
         ui.onNodeWithText("Cancel").performClick()
         field.assertIsNotFocused().assertTextContains(localizedDraft)
         ui.runOnIdle { assertTrue(opened.isEmpty()) }
+        val unavailable = "No compatible phone app is available on this device."
         ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
         ui.onNodeWithText("Open phone app").performClick()
+        assertPoliteStatus(unavailable)
+        field.assertTextContains(localizedDraft)
         ui.runOnIdle { assertEquals(listOf("+12025550100"),opened) }
+
+        ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(1, opened.size) } // No implicit retry.
+        ui.onNodeWithText("Open phone app").performClick()
+        ui.onNodeWithText(unavailable).assertDoesNotExist()
+        field.assertTextContains(localizedDraft)
+        ui.runOnIdle { assertEquals(listOf("+12025550100", "+12025550100"),opened) }
+
+        ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(2, opened.size) }
+        ui.onNodeWithText("Open phone app").performClick()
+        assertPoliteStatus(unavailable)
+        field.assertTextContains(localizedDraft)
+        ui.runOnIdle { assertEquals(List(3) { "+12025550100" },opened) }
     }
     @Test fun happySaveRecallAndRemoveNeverHandOff() {
         val memory = Memory()

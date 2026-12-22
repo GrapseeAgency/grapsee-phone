@@ -15,6 +15,24 @@ class DialRulesTest {
         val saved = DialRules.saved(emptyList(), formats.first(), "Fictional line")!!
         assertEquals(listOf(SavedLine("+12025550100", "Updated")), DialRules.saved(saved, formats.last(), "Updated"))
     }
+    @Test fun optionalInternationalTrunkMarkerRequiresExplicitCorrection() {
+        val blocked = listOf("+1 (0) (202) 555-0142", "＋১ ( ٠ ) (২০২) ৫৫৫-০১৪২", "+1 (.０.) 202-555-0142")
+        for (raw in blocked) {
+            val draft = DialRules.inspect(raw)
+            assertTrue(raw, draft.requiresInternationalFormat)
+            assertNull(raw, draft.number)
+            assertNull(raw, DialRules.normalize(raw))
+            assertNull(raw, DialRules.saved(emptyList(), raw, "Fictional line"))
+        }
+        val corrected = DialRules.inspect("+1 (202) 555-0142")
+        assertEquals("+12025550142", corrected.number)
+        assertFalse(corrected.requiresInternationalFormat)
+        assertEquals("+390612", DialRules.normalize("+39 (06) 12"))
+        assertEquals("+390612", DialRules.normalize("+39 06 12"))
+        assertEquals("012", DialRules.normalize("(0) 12"))
+        assertFalse(DialRules.inspect("+1 (0) 2#").requiresInternationalFormat)
+        assertNull(DialRules.normalize("+1 (0) 2#"))
+    }
     @Test fun replacesAndSorts() { val a = DialRules.saved(emptyList(),"200"," B ")!!; val b=DialRules.saved(a,"100","A")!!; assertEquals(listOf("A","B"),b.map { it.name }); assertEquals(2,DialRules.saved(b,"2-00","C")!!.size) }
     @Test fun bounded() { val all=(1..50).map { SavedLine(it.toString(),"Line "+it) }; assertNull(DialRules.saved(all,"51","Full")); assertNotNull(DialRules.saved(all,"50","Replace")); assertNull(DialRules.saved(all,"1"," ")); assertNull(DialRules.saved(all,"1","bad\nlabel")) }
 }

@@ -31,6 +31,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val HANDOFF_UNAVAILABLE_WARNING = "No compatible phone app is available on this device."
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,7 +72,8 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
     var editorFocused by remember { mutableStateOf(false) }
     var reviewStartedFromEditor by rememberSaveable { mutableStateOf(false) }
     var restoreEditorOnClose by remember { mutableStateOf(false) }
-    val normalized = DialRules.normalize(number)
+    val draft = DialRules.inspect(number)
+    val normalized = draft.number
     LaunchedEffect(dialog, tab, restoreEditorOnClose) {
         if (dialog.isEmpty() && tab == 0 && restoreEditorOnClose) {
             // Wait until the review window is gone before requesting input focus.
@@ -117,9 +120,13 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
                     isError=number.isNotEmpty() && normalized==null,
                     supportingText={
                         val feedback = draftFeedback
-                        val hint = if (number.isNotEmpty() && normalized == null)
-                            "Use 1–15 digits. Put + before the country code."
-                        else "Type, paste, or use the keypad. Start international numbers with + and the country code."
+                        val hint = when {
+                            draft.requiresInternationalFormat ->
+                                "Check the (0). Enter the international number exactly as it should be dialed."
+                            number.isNotEmpty() && normalized == null ->
+                                "Use 1–15 digits. Put + before the country code."
+                            else -> "Type, paste, or use the keypad. Start international numbers with + and the country code."
+                        }
                         Text(feedback ?: hint, modifier=Modifier.semantics {
                             if (feedback != null) liveRegion = LiveRegionMode.Polite
                         })
@@ -184,7 +191,17 @@ fun PhoneHome(store: Lines, handoff: (String) -> Boolean) {
                 Text(chosen, modifier=Modifier.clearAndSetSemantics { contentDescription="Number: $spoken" })
                 Text("Opening your phone app does not start a call.")
             }},
-            confirmButton={TextButton(onClick={reviewStartedFromEditor=false; dialog=""; val n=DialRules.normalize(chosen); if(n==null || !handoff(n)) warning="No compatible phone app is available on this device."}){Text("Open phone app")}},
+            confirmButton={TextButton(onClick={
+                reviewStartedFromEditor = false
+                dialog = ""
+                val n = DialRules.normalize(chosen)
+                if (n == null || !handoff(n)) {
+                    warning = HANDOFF_UNAVAILABLE_WARNING
+                } else if (warning == HANDOFF_UNAVAILABLE_WARNING) {
+                    // A later successful handoff should not leave the previous failure visible.
+                    warning = ""
+                }
+            }){Text("Open phone app")}},
             dismissButton={TextButton(onClick={cancelDial()}){Text("Cancel")}})
         "save" -> AlertDialog(onDismissRequest={if(!busy) dialog=""},title={Text("Save number")},text={Column {
             Text(chosen); OutlinedTextField(value=label,onValueChange={label=it},label={Text("Name")},singleLine=true)

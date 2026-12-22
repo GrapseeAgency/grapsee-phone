@@ -14,6 +14,24 @@ final class DialRulesTests: XCTestCase {
         XCTAssertEqual(DialRules.saved(saved, raw: formats[3], label: "Updated"),
                        [SavedLine(number: "+12025550100", name: "Updated")])
     }
+    func testOptionalInternationalTrunkMarkerRequiresExplicitCorrection() {
+        let blocked = ["+1 (0) (202) 555-0142", "＋১ ( ٠ ) (২০২) ৫৫৫-০১৪২", "+1 (.０.) 202-555-0142"]
+        for raw in blocked {
+            let draft = DialRules.inspect(raw)
+            XCTAssertTrue(draft.requiresInternationalFormat, raw)
+            XCTAssertNil(draft.number, raw)
+            XCTAssertNil(DialRules.normalized(raw), raw)
+            XCTAssertNil(DialRules.saved([], raw: raw, label: "Fictional line"), raw)
+        }
+        let corrected = DialRules.inspect("+1 (202) 555-0142")
+        XCTAssertEqual(corrected.number, "+12025550142")
+        XCTAssertFalse(corrected.requiresInternationalFormat)
+        XCTAssertEqual(DialRules.normalized("+39 (06) 12"), "+390612")
+        XCTAssertEqual(DialRules.normalized("+39 06 12"), "+390612")
+        XCTAssertEqual(DialRules.normalized("(0) 12"), "012")
+        XCTAssertFalse(DialRules.inspect("+1 (0) 2#").requiresInternationalFormat)
+        XCTAssertNil(DialRules.normalized("+1 (0) 2#"))
+    }
     func testReplaceAndSort() throws {
         let a=try XCTUnwrap(DialRules.saved([],raw:"200",label:" B "))
         let b=try XCTUnwrap(DialRules.saved(a,raw:"100",label:"A"))
