@@ -137,10 +137,10 @@ class PhoneInCallService : InCallService() {
 
 /** Real call UI. No call action executes without a button press, and stale calls are rejected. */
 class TelecomCallActivity : ComponentActivity() {
-    private var visible by mutableStateOf(false)
+    private var callUiVisible by mutableStateOf(false)
     private var locked by mutableStateOf(true)
-    override fun onResume() { super.onResume(); locked = isLocked(); visible = true }
-    override fun onPause() { visible = false; locked = true; super.onPause() }
+    override fun onResume() { super.onResume(); locked = isLocked(); callUiVisible = true }
+    override fun onPause() { callUiVisible = false; locked = true; super.onPause() }
     private fun isLocked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -155,8 +155,8 @@ class TelecomCallActivity : ComponentActivity() {
                 val calls = CallSession.calls
                 val revision = CallSession.revision
                 LaunchedEffect(calls.isEmpty()) { if (calls.isEmpty()) finish() }
-                LaunchedEffect(visible) {
-                    while (visible) {
+                LaunchedEffect(callUiVisible) {
+                    while (callUiVisible) {
                         locked = isLocked()
                         if (!PhoneRole.isDefault(this@TelecomCallActivity)) { finish(); break }
                         delay(300)
