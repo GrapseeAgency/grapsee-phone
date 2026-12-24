@@ -8,4 +8,4 @@ Grapsee Phone is local-first. No account is required, and it has no analytics, a
 
 **Leaving the app:** after explicit number review, the validated number goes to Android Telecom (default role and calling permission) or the supported operating-system phone handler. Real cellular service depends on the carrier. Grapsee does not automatically call, record, classify or report numbers.
 
-**Preview:** the separate debug design preview uses only fictional examples and temporary in-memory saved data. It has no call-log or telephony connection. It is not a real calls screen.
+**Call history:** the visible app refreshes its read-only call log while opted in and stops observing when backgrounded or access is revoked. No synthetic call log, contacts or carrier labels are compiled into the installable Android app.

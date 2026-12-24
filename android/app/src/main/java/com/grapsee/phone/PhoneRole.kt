@@ -14,6 +14,7 @@ import android.telecom.PhoneAccountHandle
 
 /** Telecom is the authority; this helper never requests a role, permission or call by itself. */
 object PhoneRole {
+    internal const val CALL_CHANNEL_ID = "grapsee.phone.calls.v1"
     private fun telecom(context: Context) = context.getSystemService(TelecomManager::class.java)
     fun isDefault(context: Context): Boolean = runCatching {
         if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java)
@@ -40,8 +41,11 @@ object PhoneRole {
         return if (raw.length <= 80) raw else ""
     }
 
-    fun canNotify(context: Context) =
-        context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+    fun canNotify(context: Context): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        return manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(CALL_CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
 
     fun canShowFullScreen(context: Context): Boolean =
         Build.VERSION.SDK_INT < 34 ||

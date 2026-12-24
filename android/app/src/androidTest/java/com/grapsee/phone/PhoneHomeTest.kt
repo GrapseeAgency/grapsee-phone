@@ -1,6 +1,7 @@
 package com.grapsee.phone
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -122,6 +123,21 @@ class PhoneHomeTest {
         ui.onNodeWithText("Review call").performScrollTo().performClick()
         ui.onNodeWithText("Call number").performClick()
         ui.runOnIdle { assertEquals(listOf("+12025550100"),calls) }
+    }
+    @Test fun freshHomeDisplaysOnlyProvidedHistory() {
+        val history=mutableStateOf<List<DisplayCall>?>(null)
+        ui.setContent { PhoneTheme { PhoneHome(Memory(),nativeCalls=history.value) { error("No call expected") } } }
+        ui.onNodeWithText("Favorites").assertExists()
+        ui.onNodeWithText("Yesterday").assertDoesNotExist()
+        ui.onNodeWithText("+1 202-555-0138").assertDoesNotExist()
+        ui.runOnIdle {
+            history.value=listOf(DisplayCall("+12025550138","+1 202-555-0138","Incoming","",
+                "Yesterday","+1"))
+        }
+        ui.onNodeWithText("+1 202-555-0138").assertExists()
+        ui.runOnIdle { history.value=emptyList() }
+        ui.onNodeWithText("+1 202-555-0138").assertDoesNotExist()
+        ui.onNodeWithText("No recent calls").assertExists()
     }
     private fun assertPoliteStatus(message: String) {
         val status = ui.onNode(hasText(message) and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion),

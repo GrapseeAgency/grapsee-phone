@@ -4,13 +4,6 @@ import UIKit
 struct PhoneHome: View {
     @State private var tab = 2
     @Environment(\.colorScheme) private var scheme
-    private var previewMode: Bool {
-        #if DEBUG && targetEnvironment(simulator)
-        return ProcessInfo.processInfo.arguments.contains("--synthetic-home-ui")
-        #else
-        return false
-        #endif
-    }
     private var palette: HomePalette { HomePalette(dark: scheme == .dark) }
     @State private var number = ""
     @State private var lines = [SavedLine]()
@@ -34,7 +27,7 @@ struct PhoneHome: View {
         VStack(spacing: 0) {
             Group {
             if tab == 2 {
-                PhoneReferenceHome(lines: lines, preview: previewMode, palette: palette,
+                PhoneReferenceHome(lines: lines, palette: palette,
                     openKeypad: { tab = 0 },
                     openSaved: { tab = 1 },
                     useNumber: { n in number = n; draftFeedback = nil; tab = 0 })
@@ -80,10 +73,10 @@ struct PhoneHome: View {
                         }
                         Button {
                             editingNumber=false
-                            if !previewMode, let n=normalized { chosen=n; draftFeedback=nil; confirmDial=true }
+                            if let n=normalized { chosen=n; draftFeedback=nil; confirmDial=true }
                         } label: {
                             Label("Continue to phone",systemImage:"phone.fill").frame(maxWidth:.infinity,minHeight:42)
-                        }.buttonStyle(.borderedProminent).disabled(normalized == nil || previewMode)
+                        }.buttonStyle(.borderedProminent).disabled(normalized == nil)
                         HStack {
                             Button("Save number") {
                                 guard let n=normalized else { return }
@@ -135,19 +128,18 @@ struct PhoneHome: View {
                 .padding(.top, 10)
                 .padding(.bottom, 5)
                 .background(palette.background)
-                .overlay(alignment: .top) { Rectangle().fill(palette.border).frame(height: 1) }
+                .overlay(alignment: .top) { Rectangle().fill(palette.border).frame(height: 0.5) }
             }
         }.background(palette.background.ignoresSafeArea()).tint(tint)
         .onChange(of: tab) { _ in draftFeedback = nil }
         .task {
             #if DEBUG && targetEnvironment(simulator)
             if PhoneHandoffFixture.isEnabled { tab = 0; lines = []; canSave = false; return }
-            if previewMode { lines = []; canSave = false; return }
             #endif
             do { lines=try LineStore.read(); canSave=true } catch { canSave=false; notice="Saved numbers could not be loaded. The stored list has not been changed." } }
         .confirmationDialog("Continue with "+chosen+"?",isPresented:$confirmDial,titleVisibility:.visible) {
             Button("Open phone app") {
-                guard !previewMode, let n=DialRules.normalized(chosen), let url=URL(string:"tel:"+n) else { return }
+                guard let n=DialRules.normalized(chosen), let url=URL(string:"tel:"+n) else { return }
                 openURL(url) { accepted in
                     if !accepted { notice = "The phone handoff was declined or is unavailable." }
                 }
@@ -244,7 +236,6 @@ private struct HomePalette {
 
 private struct PhoneReferenceHome: View {
     let lines: [SavedLine]
-    let preview: Bool
     let palette: HomePalette
     let openKeypad: () -> Void
     let openSaved: () -> Void
@@ -256,40 +247,9 @@ private struct PhoneReferenceHome: View {
     @FocusState private var searching: Bool
     private let categories = ["All", "Missed", "Contacts", "Non-spam", "Spam", "Voicemail"]
 
-    private struct Sample: Identifiable {
-        let id: Int
-        let title: String
-        let initials: String
-        let subtitle: String
-        let direction: String
-        let spam: Bool
-    }
-    // Only reserved fictional numbers. No reference portraits or contact details.
-    private var samples: [Sample] {
-        #if DEBUG && targetEnvironment(simulator)
-        guard preview else { return [] }
-        return [
-            Sample(id: 0, title: "+1 202 555-0100", initials: "01", subtitle: "Wed 11:39 AM", direction: "arrow.down.left", spam: false),
-            Sample(id: 1, title: "+1 202 555-0101", initials: "+1", subtitle: "Sun 1:39 PM", direction: "arrow.down.left", spam: false),
-            Sample(id: 2, title: "+1 202 555-0102", initials: "+1", subtitle: "Sun 1:38 PM", direction: "arrow.down.left", spam: false),
-            Sample(id: 3, title: "Alex (2)", initials: "A", subtitle: "Sun 12:10 PM", direction: "arrow.up.right", spam: false),
-            Sample(id: 4, title: "+1 202 555-0103", initials: "!", subtitle: "Spam · Sat 4:57 PM", direction: "arrow.down.left", spam: true)
-        ]
-        #else
-        return []
-        #endif
-    }
-    private var favorites: [SavedLine] {
-        #if DEBUG && targetEnvironment(simulator)
-        if preview { return ["Alex", "Morgan", "Jamie Reed", "Taylor"].enumerated().map {
-            SavedLine(number: "+1202555010\($0.offset)", name: $0.element)
-        } }
-        #endif
-        return lines
-    }
     private var matched: [SavedLine] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return query.isEmpty ? favorites : favorites.filter {
+        return query.isEmpty ? lines : lines.filter {
             $0.name.localizedCaseInsensitiveContains(query) || $0.number.contains(query)
         }
     }
@@ -297,17 +257,16 @@ private struct PhoneReferenceHome: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 15) {
+                VStack(alignment: .leading, spacing: 10) {
                     searchBar
                     filters
                     favoritesCard.padding(.horizontal, 15)
-                    if preview && filter != "Contacts" { previewRows }
-                    else if filter == "Contacts" || !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if filter == "Contacts" || !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         savedResults
                     } else {
                         emptyHistory
                     }
-                }.padding(.top, 19).padding(.bottom, 86)
+                }.padding(.top, 14).padding(.bottom, 76)
             }
             Button {
                 searching = false
@@ -374,8 +333,9 @@ private struct PhoneReferenceHome: View {
                 Image(systemName: "line.3.horizontal").font(.system(size: 18, weight: .semibold))
                     .frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Phone menu")
-            TextField("Search contacts & call log...", text: $search)
-                .font(.subheadline).foregroundStyle(palette.ink)
+            TextField("Search saved numbers...", text: $search)
+                .font(.body).foregroundStyle(palette.ink)
+                .onChange(of: search) { text in if !text.isEmpty { filter = "Contacts" } }
                 .focused($searching)
                 .accessibilityLabel("Search locally saved numbers")
             if !search.isEmpty {
@@ -392,7 +352,7 @@ private struct PhoneReferenceHome: View {
         }.buttonStyle(.plain).foregroundStyle(palette.muted).padding(.horizontal, 12)
             .padding(.vertical, 1)
             .background(palette.surface, in: Capsule())
-            .overlay { Capsule().strokeBorder(palette.border) }
+            .overlay { Capsule().strokeBorder(palette.border, lineWidth: 0.65) }
             .shadow(color: palette.shadow, radius: 3, x: 0, y: 2)
             .padding(.horizontal, 15)
     }
@@ -402,20 +362,21 @@ private struct PhoneReferenceHome: View {
                 ForEach(categories, id: \.self) { item in
                     Button {
                         filter = item
+                        search = ""
                         searching = false
                     } label: {
                         HStack(spacing: 4) {
                             if item == "Spam" {
                                 Image(systemName: "exclamationmark.octagon.fill").font(.caption2)
                             }
-                            Text(preview && item == "Missed" ? "Missed [3]" : item)
+                            Text(item)
                                 .font(.subheadline.weight(.medium))
                         }
-                        .padding(.horizontal, 9).padding(.vertical, 7)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
                         .foregroundStyle(filter == item ? Color.white : palette.ink)
                         .background(filter == item ? palette.buttonBlue : palette.inset,
                                     in: RoundedRectangle(cornerRadius: 8))
-                        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(filter == item ? palette.buttonBlue : palette.border) }
+                        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(filter == item ? Color.clear : palette.border, lineWidth: 0.65) }
                         .frame(minHeight: 44)
                     }.buttonStyle(.plain)
                         .accessibilityAddTraits(filter == item ? [.isSelected] : [])
@@ -424,19 +385,19 @@ private struct PhoneReferenceHome: View {
         }
     }
     private var favoritesCard: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Button { expanded.toggle() } label: {
                     HStack(spacing: 6) {
                         Text("Favorites").font(.subheadline.weight(.medium))
                         Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption)
-                    }.frame(minHeight: 30)
+                    }.frame(minHeight: 44)
                 }.accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 Spacer()
                 Button {
-                    if !preview { openKeypad() }
+                    openKeypad()
                 } label: { Label("Add", systemImage: "plus").font(.subheadline) }
-                    .frame(minHeight: 44).disabled(preview)
+                    .frame(minHeight: 44)
             }.foregroundStyle(palette.muted).buttonStyle(.plain)
             if expanded {
                 if matched.isEmpty {
@@ -447,22 +408,22 @@ private struct PhoneReferenceHome: View {
                         HStack(spacing: 16) {
                             ForEach(matched) { line in
                                 Button {
-                                    if !preview { useNumber(line.number) }
+                                    useNumber(line.number)
                                 } label: {
                                     HStack(spacing: 6) {
                                         initial(String(line.name.prefix(1)), colored: true, size: 22)
                                         Text(line.name).font(.subheadline).foregroundStyle(palette.ink)
-                                    }.frame(minHeight: 27)
+                                    }.frame(minHeight: 44)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Prepare \(line.name)'s number")
-                                .disabled(preview)
+
                             }
                         }
                     }
                 }
             }
-        }.padding(.horizontal, 14).padding(.vertical, 10).card(palette)
+        }.padding(.horizontal, 14).padding(.vertical, 4).card(palette)
     }
     private var savedResults: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -473,17 +434,17 @@ private struct PhoneReferenceHome: View {
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading).card(palette)
             }
             ForEach(matched) { line in
-                Button { if !preview { useNumber(line.number) } } label: {
+                Button { useNumber(line.number) } label: {
                     HStack(spacing: 14) {
                         initial(String(line.name.prefix(1)), colored: true, size: 36)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(line.name).font(.headline).foregroundStyle(palette.ink)
+                            Text(line.name).font(.body.weight(.medium)).foregroundStyle(palette.ink)
                             Text(line.number).font(.subheadline).foregroundStyle(palette.muted)
                         }
                         Spacer()
                         phoneBadge
-                    }.padding(14).card(palette)
-                }.buttonStyle(.plain).disabled(preview)
+                    }.padding(.horizontal, 14).padding(.vertical, 11).card(palette)
+                }.buttonStyle(.plain)
             }
         }.padding(.horizontal, 15)
     }
@@ -492,62 +453,20 @@ private struct PhoneReferenceHome: View {
             Text(filter == "All" ? "Recent calls" : filter)
                 .font(.subheadline.weight(.medium)).foregroundStyle(palette.muted)
                 .padding(.leading, 14)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     Image(systemName: filter == "Voicemail" ? "recordingtape" : "clock.arrow.circlepath")
                         .font(.title3).foregroundStyle(palette.blue)
                     Text(filter == "All" ? "Call history unavailable" : "\(filter) unavailable")
-                        .font(.headline).foregroundStyle(palette.ink)
+                        .font(.body.weight(.medium)).foregroundStyle(palette.ink)
                 }
-                Text("Grapsee Phone prepares numbers for your device's phone app. It does not read system call history, voicemail or spam records.")
+                Text("System call log, voicemail and spam records are not available to this app.")
                     .font(.subheadline).foregroundStyle(palette.muted)
                 Button("Open keypad", action: openKeypad)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(palette.blue)
                     .frame(minHeight: 44)
-            }.padding(15).frame(maxWidth: .infinity, alignment: .leading).card(palette)
+            }.padding(12).frame(maxWidth: .infinity, alignment: .leading).card(palette)
         }.padding(.horizontal, 15)
-    }
-    private var previewRows: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Design preview · fictional calls").font(.caption).foregroundStyle(palette.muted)
-                .padding(.leading, 14)
-            ForEach(samples.filter { sample in
-                (filter == "All" || (filter == "Spam" && sample.spam) || (filter == "Non-spam" && !sample.spam) || (filter == "Missed" && sample.id < 3)) &&
-                (search.isEmpty || sample.title.localizedCaseInsensitiveContains(search))
-            }) { sample in
-                if sample.id == 0 || sample.id == 1 {
-                    Text(sample.id == 0 ? "Yesterday" : "Older").font(.subheadline.weight(.medium))
-                        .foregroundStyle(palette.muted).padding(.leading, 14).padding(.top, 12).padding(.bottom, 6)
-                }
-                HStack(alignment: .top, spacing: 14) {
-                    initial(sample.initials, colored: sample.id == 3, size: 36)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(sample.title).font(.headline).foregroundStyle(palette.ink)
-                        HStack(spacing: 8) {
-                            Image(systemName: sample.direction).font(.footnote.weight(.semibold))
-                                .foregroundStyle(sample.spam ? Color.red : palette.muted)
-                            Text(sample.subtitle).font(.subheadline).foregroundStyle(palette.muted)
-                        }
-                        Text("Sample carrier").font(.footnote).foregroundStyle(palette.muted)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(palette.inset, in: RoundedRectangle(cornerRadius: 5))
-                        if sample.id == 0 {
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: 7) { sampleAction("Add contact", "person.fill.badge.plus"); sampleAction("Block or report", "nosign") }
-                                VStack(alignment: .leading, spacing: 6) { sampleAction("Add contact", "person.fill.badge.plus"); sampleAction("Block or report", "nosign") }
-                            }.padding(.top, 9)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    phoneBadge
-                }.padding(14).card(palette)
-            }
-        }.padding(.horizontal, 15)
-    }
-    private func sampleAction(_ label: String, _ icon: String) -> some View {
-        Label(label, systemImage: icon).font(.caption).foregroundStyle(palette.muted)
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .overlay { Capsule().strokeBorder(palette.border) }
     }
     private var phoneBadge: some View {
         Image(systemName: "phone.fill").font(.system(size: 16, weight: .semibold))
@@ -559,7 +478,7 @@ private struct PhoneReferenceHome: View {
             .foregroundStyle(colored ? Color.white : palette.muted)
             .frame(width: size, height: size)
             .background(colored ? palette.buttonBlue : palette.background, in: Circle())
-            .overlay { Circle().strokeBorder(palette.border) }
+            .overlay { Circle().strokeBorder(colored ? Color.clear : palette.border, lineWidth: 0.65) }
             .accessibilityHidden(true)
     }
 }
@@ -567,7 +486,7 @@ private struct PhoneReferenceHome: View {
 private extension View {
     func card(_ palette: HomePalette) -> some View {
         background(palette.surface, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border) }
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border, lineWidth: 0.65) }
             .shadow(color: palette.shadow, radius: 2, x: 0, y: 1)
     }
 }

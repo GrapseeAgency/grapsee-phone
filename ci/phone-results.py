@@ -10,14 +10,30 @@ PHONE_UI_MARKERS = (
     b"Lcom/grapsee/phone/PhoneHomeTest;",
     b"confirmationIsRequiredAndCancellationKeepsDraft",
     b"happySaveRecallAndRemoveNeverHandOff",
+    b"freshHomeDisplaysOnlyProvidedHistory",
 )
 
 
-def verify_apk(path, markers=()):
+FORBIDDEN_PREVIEW = (
+    b"PhonePreviewActivity", b"PreviewLines", b"Design preview", b"Fictional entries",
+    b"Example line", b"Example region", b"+12025550104",
+)
+
+
+def verify_apk(path, markers=(), no_preview=False):
     with ZipFile(path) as apk:
         names = set(apk.namelist())
         if not {"AndroidManifest.xml", "classes.dex"} <= names or apk.testzip() is not None:
             raise ValueError(f"Invalid APK: {path.name}")
+        if no_preview:
+            manifest = apk.read("AndroidManifest.xml")
+            if any(marker in manifest or marker.decode("ascii").encode("utf-16le") in manifest for marker in FORBIDDEN_PREVIEW):
+                raise ValueError("Installable APK declares a design preview")
+            for name in names:
+                if re.fullmatch(r"classes(?:[0-9]+)?\.dex", name):
+                    payload = apk.read(name)
+                    if any(marker in payload for marker in FORBIDDEN_PREVIEW):
+                        raise ValueError("Installable APK contains fictional Home preview code")
         if markers:
             dex = (apk.read(name) for name in names if re.fullmatch(r"classes(?:[0-9]+)?\.dex", name))
             if not any(all(marker in payload for marker in markers) for payload in dex):
@@ -25,7 +41,7 @@ def verify_apk(path, markers=()):
 
 
 def android(build):
-    verify_apk(build / "outputs/apk/debug/app-debug.apk")
+    verify_apk(build / "outputs/apk/debug/app-debug.apk", no_preview=True)
     verify_apk(build / "outputs/apk/androidTest/debug/app-debug-androidTest.apk", PHONE_UI_MARKERS)
     suite = ET.parse(build / "test-results/testDebugUnitTest/TEST-com.grapsee.phone.DialRulesTest.xml")
     cases = suite.findall(".//testcase")
@@ -33,7 +49,7 @@ def android(build):
                             for tag in ("error", "failure", "skipped")):
         raise ValueError("Expected at least four passing, unskipped Android rule tests")
     print(f"Verified a readable debug APK and {len(cases)} Android rule tests.")
-    print("Compiled instrumentation APK and verified the two packaged PhoneHomeTest methods; not run on Android.")
+    print("Compiled instrumentation APK and verified the packaged PhoneHomeTest methods and no installable preview; not run on Android.")
 
 
 if __name__ == "__main__":

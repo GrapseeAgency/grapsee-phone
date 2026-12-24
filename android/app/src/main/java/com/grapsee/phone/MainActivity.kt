@@ -3,6 +3,9 @@ package com.grapsee.phone
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.SystemBarStyle
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
@@ -45,19 +48,52 @@ class MainActivity : ComponentActivity() {
     private var refreshVersion by mutableIntStateOf(0)
     private var seed by mutableStateOf<String?>(null)
     private var seedVersion by mutableIntStateOf(0)
+    private var roleStatus by mutableStateOf("")
+    private var active = false
+    private var historyObserver: AutoCloseable? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val refreshWhileVisible = object : Runnable {
+        override fun run() {
+            if (!active) return
+            if (computeReadiness() != readiness) refreshReadiness()
+            handler.postDelayed(this, 2000L)
+        }
+    }
+    private val rolePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        roleStatus = if (PhoneRole.isDefault(this)) "" else "Grapsee was not selected. You can choose it whenever you are ready."
+        refreshReadiness()
+    }
     private val systemSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshReadiness() }
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshReadiness() }
 
     private val choices get() = getSharedPreferences("phone-feature-choices", MODE_PRIVATE)
     private fun wantsHistory() = choices.getBoolean("history-enabled", false) && PhoneHistory.canRead(this)
+    private fun computeReadiness() = DialerReadiness(PhoneRole.isDefault(this), PhoneRole.canPlaceCall(this),
+        PhoneRole.canNotify(this), PhoneRole.canShowFullScreen(this), wantsHistory())
+
     private fun refreshReadiness() {
-        readiness = DialerReadiness(PhoneRole.isDefault(this), PhoneRole.canPlaceCall(this),
-            PhoneRole.canNotify(this), PhoneRole.canShowFullScreen(this), wantsHistory())
+        readiness=computeReadiness()
+        if(readiness.isDefault) roleStatus=""
+        if(active && readiness.canReadHistory) {
+            if(historyObserver==null) historyObserver=PhoneHistory.observe(this) { refreshReadiness() }
+        } else {
+            historyObserver?.close()
+            historyObserver=null
+        }
         refreshVersion++
     }
 
     private fun requestRole() {
-        PhoneRole.requestIntent(this)?.let { runCatching { systemSettings.launch(it) } }
+        if(PhoneRole.isDefault(this)) { refreshReadiness(); return }
+        val request=PhoneRole.requestIntent(this)
+        if(request==null) {
+            roleStatus="This device does not currently offer the default phone role."
+            return
+        }
+        roleStatus=""
+        runCatching { rolePicker.launch(request) }.onFailure {
+            roleStatus="Android could not open the default phone picker. Try again from system settings."
+        }
     }
 
     private fun requestCallPermission() {
@@ -93,7 +129,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        active=true
         refreshReadiness()
+        handler.removeCallbacks(refreshWhileVisible)
+        handler.postDelayed(refreshWhileVisible,2000L)
+    }
+
+    override fun onPause() {
+        active=false
+        handler.removeCallbacks(refreshWhileVisible)
+        historyObserver?.close()
+        historyObserver=null
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -109,26 +156,28 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(navigationBarStyle=SystemBarStyle.auto(0xFFF6F5F0.toInt(),0xFF17191D.toInt()))
         seed = PhoneRole.dialDraft(intent)
         seedVersion=savedInstanceState?.getInt("phone-inbound-version") ?: if (seed != null) 1 else 0
         refreshReadiness()
         setContent {
             PhoneTheme {
                 var calls by remember { mutableStateOf<List<DisplayCall>?>(null) }
+                var historyLoading by remember { mutableStateOf(false) }
                 val version = refreshVersion
                 val state = readiness
                 LaunchedEffect(state.canReadHistory,version) {
-                    calls = null
+                    historyLoading=state.canReadHistory
                     if(state.canReadHistory) {
                         val result=withContext(Dispatchers.IO) { runCatching { PhoneHistory.read(this@MainActivity) }.getOrNull() }
-                        if(wantsHistory()) calls=result
-                    }
+                        calls=if(wantsHistory()) result else null
+                    } else calls=null
+                    historyLoading=false
                 }
                 PhoneHome(remember { LineStore(applicationContext) }, readiness=state,
                     requestRole=::requestRole, requestCalling=::requestCallPermission,
                     requestHistory=::requestHistoryPermission, stopHistory=::stopHistory, requestNotifications=::requestNotifications,
-                    requestFullScreen=::requestFullScreen, nativeCalls=if(state.canReadHistory) calls else null,
+                    requestFullScreen=::requestFullScreen, nativeCalls=if(state.canReadHistory) calls else null, historyLoading=historyLoading,roleStatus=roleStatus,
                     inboundDraft=seed, inboundVersion=seedVersion,
                     directCall={ number -> PhoneRole.placeReviewedCall(this,number) }
                 ) { number ->
@@ -149,11 +198,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 @Composable
-internal fun PhoneHome(store: Lines, preview: PhonePreview? = null,
+internal fun PhoneHome(store: Lines,
     readiness: DialerReadiness? = null, requestRole: (() -> Unit)? = null,
     requestCalling: (() -> Unit)? = null, requestHistory: (() -> Unit)? = null, stopHistory: (() -> Unit)? = null,
     requestNotifications: (() -> Unit)? = null, requestFullScreen: (() -> Unit)? = null,
-    nativeCalls: List<DisplayCall>? = null, inboundDraft: String? = null, inboundVersion: Int = 0,
+    nativeCalls: List<DisplayCall>? = null, historyLoading:Boolean=false,roleStatus:String="", inboundDraft: String? = null, inboundVersion: Int = 0,
     directCall: ((String) -> Boolean)? = null, handoff: (String) -> Boolean) {
     var number by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -175,6 +224,13 @@ internal fun PhoneHome(store: Lines, preview: PhonePreview? = null,
     val normalized = draft.number
     var reviewedForCall by rememberSaveable { mutableStateOf(false) }
     var handledSeed by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(readiness?.isDefault,readiness?.canCall) {
+        if(dialog=="dial" && readiness!=null && (reviewedForCall!=readiness.isDefault ||
+            (reviewedForCall && !readiness.canCall))) {
+            dialog=""
+            draftFeedback="Phone setup changed. Review the number again."
+        }
+    }
     LaunchedEffect(inboundVersion) {
         if (inboundVersion > handledSeed && inboundDraft != null) {
             handledSeed=inboundVersion
@@ -227,10 +283,10 @@ internal fun PhoneHome(store: Lines, preview: PhonePreview? = null,
         if (tab == 0) {
             HomeDashboard(
                 modifier = Modifier.fillMaxSize().padding(insets).imePadding(),
-                lines = lines, readable = readable, warning = warning, preview = preview,
+                lines = lines, readable = readable, warning = warning, roleStatus=roleStatus,
                 readiness=readiness, requestDefault=requestRole, requestCalling=requestCalling,
                 requestHistory=requestHistory, stopHistory=stopHistory, requestNotifications=requestNotifications,
-                requestFullScreen=requestFullScreen, nativeCalls=nativeCalls,
+                requestFullScreen=requestFullScreen, nativeCalls=nativeCalls,historyLoading=historyLoading,
                 onKeypad = { goTo(2) }, onContacts = { goTo(1) },
                 onUseNumber = { number = it; goTo(2) },
                 onSaveNumber = { value ->
@@ -249,12 +305,10 @@ internal fun PhoneHome(store: Lines, preview: PhonePreview? = null,
             Text(if (tab == 2) "Keypad" else "Saved numbers", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             if (warning.isNotEmpty()) Text(warning, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (tab == 2) {
-                if (readiness?.isDefault == true && !readiness.canCall) {
-                    Text("Calling permission is required to place calls from Grapsee.")
-                    requestCalling?.let { Button(onClick=it) { Text("Enable calling") } }
-                }
+                if(readiness!=null) PhoneSetupCard(readiness,roleStatus,requestRole,requestCalling,
+                    requestHistory,requestNotifications,requestFullScreen,forKeypad=true)
                 OutlinedTextField(value=number, onValueChange={ number=it; warning=""; draftFeedback=null }, label={ Text("Phone number") },
-                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone), singleLine=true,
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone), singleLine=true,shape=RoundedCornerShape(16.dp),
                     modifier=Modifier.fillMaxWidth().focusRequester(editorFocus).onFocusChanged { editorFocused = it.isFocused },
                     isError=number.isNotEmpty() && normalized==null,
                     supportingText={
@@ -331,7 +385,7 @@ internal fun PhoneHome(store: Lines, preview: PhonePreview? = null,
         "dial" -> PhoneSheet(onDismissRequest={cancelDial()},title={Text("Check the number")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 val spoken = chosen.map { if (it == '+') "plus" else it.toString() }.joinToString(", ")
                 Text(chosen, modifier=Modifier.clearAndSetSemantics { contentDescription="Number: $spoken" })
-                Text(if(reviewedForCall) "Call this exact number using Android Telecom. Carrier service is required." else "Opening your phone app does not start a call.")
+                Text(if(reviewedForCall) "Call this exact number using Android Telecom. Carrier service is required." else "Grapsee is not your default phone app. This hands the reviewed number to the current system dialer.")
             }},
             confirmButton={TextButton(onClick={
                 reviewStartedFromEditor = false

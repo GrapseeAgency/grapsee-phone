@@ -24,13 +24,23 @@ assert 'if (!canPlaceCall(context) || DialRules.normalize(number) != number)' in
 assert 'ROLE_DIALER' in role and 'manager.placeCall(' in role
 assert 'PhoneRole.isDefault(context)' in history and history.count('check(canRead(context))') >= 3
 assert 'READ_CALL_LOG' in history and 'contentResolver.query' in history
-preview = data('android/app/src/debug/java/com/grapsee/phone/PhonePreviewActivity.kt')
-assert 'PreviewLines' in preview and 'LineStore(' not in preview and 'PhoneRole.' not in preview and 'PhoneHistory.' not in preview
-assert 'PhoneHome(store,preview=remember { fixture() }) { false }' in preview
+# No installable Home design preview, sample names/number list or fictional call log.
+assert not (ROOT / 'android/app/src/debug/AndroidManifest.xml').exists()
+assert not list((ROOT / 'android/app/src').rglob('PhonePreviewActivity.kt'))
+dashboard = data('android/app/src/main/java/com/grapsee/phone/PhoneDashboard.kt')
+assert 'val source=nativeCalls?.map' in dashboard
+for filename in ('android/app/src/main/java/com/grapsee/phone/PhoneDashboard.kt',
+                 'android/app/src/main/java/com/grapsee/phone/MainActivity.kt',
+                 'ios/GrapseePhone/PhoneHome.swift'):
+    source = data(filename)
+    assert not any(marker in source for marker in ('PhonePreview', 'Design preview', 'PreviewLines',
+        'Example line', 'Example region', 'synthetic-home-ui', '555-0104', '12025550104')), filename
 android = data('android/app/src/main/java/com/grapsee/phone/MainActivity.kt')
 ios = data('ios/GrapseePhone/PhoneHome.swift')
 assert android.count('Intent.ACTION_DIAL') == 1 and 'Intent.ACTION_CALL' not in android and 'if (PhoneRole.isDefault(this)) false else try' in android
 assert 'Uri.fromParts("tel", number, null)' in android
+assert 'PhoneHistory.observe(this)' in android and 'historyObserver?.close()' in android
+assert 'PhoneRole.placeReviewedCall(this,number)' in android and 'rolePicker.launch(request)' in android
 assert ios.count('openURL(url)') == 1 and 'URL(string:"tel:"+n)' in ios
 assert 'CNContactStore' not in ios and 'CallKit' not in ios
 props = data('android/gradle/wrapper/gradle-wrapper.properties')

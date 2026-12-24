@@ -67,12 +67,19 @@ class CIContracts(unittest.TestCase):
                 z.writestr("AndroidManifest.xml", b"synthetic test manifest")
                 z.writestr("classes.dex", b"synthetic unmatched library")
                 z.writestr("classes2.dex", b"Lcom/grapsee/phone/PhoneHomeTest;\0"
-                           b"confirmationIsRequiredAndCancellationKeepsDraft\0happySaveRecallAndRemoveNeverHandOff")
+                           b"confirmationIsRequiredAndCancellationKeepsDraft\0happySaveRecallAndRemoveNeverHandOff\0freshHomeDisplaysOnlyProvidedHistory")
         self.xml.write_text("<testsuite>"+"".join(f'<testcase name="case{n}">{x}</testcase>' for n in range(count))+"</testsuite>")
 
     def test_shapes_accept(self):
         self.prepare()
         with contextlib.redirect_stdout(io.StringIO()):
+            check(self.root)
+
+    def test_installable_preview_fails(self):
+        self.prepare()
+        with ZipFile(self.apk, "a") as z:
+            z.writestr("classes2.dex", b"Lcom/grapsee/phone/PhonePreviewActivity;")
+        with self.assertRaisesRegex(ValueError, "fictional Home preview code"):
             check(self.root)
 
     def test_missing_bytecode_fails(self):
