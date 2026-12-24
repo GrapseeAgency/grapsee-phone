@@ -567,8 +567,8 @@ private fun callStateLabel(state:Int)=when(state) {
             .clickable(enabled=enabled,role=Role.Button,onClick=click).semantics{contentDescription=label},contentAlignment=Alignment.Center) {
             if(accept)PhoneGlyph("phone",Color.White,Modifier.size(30.dp))
             else Canvas(Modifier.size(31.dp)) {
+                val w=this.size.width;val h=this.size.height
                 val path=androidx.compose.ui.graphics.Path().apply{
-                    val w=size.width;val h=size.height
                     moveTo(w*0.02f,h*0.49f);cubicTo(w*0.2f,h*0.15f,w*0.8f,h*0.15f,w*0.98f,h*0.49f)
                     lineTo(w*0.83f,h*0.69f);lineTo(w*0.64f,h*0.55f);lineTo(w*0.64f,h*0.45f)
                     cubicTo(w*0.55f,h*0.39f,w*0.45f,h*0.39f,w*0.36f,h*0.45f)
