@@ -78,3 +78,28 @@ if r.get("passedTests", 0) < 4 or r.get("failedTests") != 0 or r.get("skippedTes
     raise SystemExit(f"Expected four or more passing, unskipped PhoneCore tests: {r!r}")
 print(f"Verified launch smoke and {r['passedTests']} iOS simulator tests.")
 PY
+
+# Optional capability-screen evidence on the same already-prepared disposable simulator.
+# Keep this separate from the actual build and handoff/number tests.
+visual="${RUNNER_TEMP:-$work}/phone-ios-visual"
+mkdir -p "$visual"
+printf 'NOT RUN: waiting for optional native screenshot capture\n' > "$visual/status.txt"
+if xcodebuild -project "$repo/ios/GrapseePhone.xcodeproj" -scheme GrapseePhone \
+  -configuration Debug -destination "$destination" -parallel-testing-enabled NO \
+  -only-testing:GrapseePhoneUITests/VisualReferenceTests \
+  -derivedDataPath "$work/app" -resultBundlePath "$work/PhoneVisual.xcresult" \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test >"$visual/test.log" 2>&1; then
+  if xcrun xcresulttool export attachments --path "$work/PhoneVisual.xcresult" --output-path "$visual/screenshots" >>"$visual/test.log" 2>&1; then
+    count=$(find "$visual/screenshots" -type f -iname '*.png' | wc -l | tr -d ' ')
+    if [[ "$count" -ge 9 ]]; then
+      printf 'PASS: %s iPhone capability-screen attachments; system cellular call surfaces remain unavailable.\n' "$count" > "$visual/status.txt"
+    else
+      printf 'INCOMPLETE: expected at least nine native screenshot attachments, got %s.\n' "$count" > "$visual/status.txt"
+    fi
+  else
+    printf 'INCOMPLETE: simulator test succeeded but screenshot export unavailable.\n' > "$visual/status.txt"
+  fi
+else
+  printf 'FAILED: optional simulator screenshot navigation did not pass.\n' > "$visual/status.txt"
+fi
+cat "$visual/status.txt"

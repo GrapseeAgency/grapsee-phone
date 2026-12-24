@@ -23,8 +23,12 @@ class PhoneHomeTest {
         ui.setContent { PhoneTheme { PhoneHome(Memory()) { error("No phone handoff") } } }
         ui.onNodeWithText("Voicemail").performClick()
         ui.onNodeWithText("Carrier Voicemail Status").assertExists()
-        ui.onNodeWithText("Voicemail history unavailable").assertExists()
+        ui.onNodeWithText("Unread status unavailable").assertExists()
+        ui.onNodeWithText("Carrier Voicemail Status").performClick()
+        ui.onNodeWithText("Voicemail Detail").assertExists()
+        ui.onNodeWithText("No transcript available").assertExists()
         ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phoneTab_0").performClick()
         ui.onNodeWithContentDescription("Phone menu").performClick()
         ui.onNodeWithText("SIM & Calling Line").performScrollTo().performClick()
         ui.onNodeWithText("SIM & Calling Line").assertExists()

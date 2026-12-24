@@ -28,11 +28,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +49,27 @@ internal fun formatConnectedTime(connectedAt:Long,now:Long):String? {
     val seconds=(now-connectedAt)/1000
     val h=seconds/3600;val m=seconds/60%60;val s=seconds%60
     return if(h>0)"%d:%02d:%02d".format(java.util.Locale.ROOT,h,m,s) else "%02d:%02d".format(java.util.Locale.ROOT,m,s)
+}
+
+/** Reference artboard 672×1456 scaled to 390dp, excluding status/navigation areas.
+ * The small-device layout scrolls rather than compressing touch targets or overlaying text. */
+internal data class CallLayoutSpec(
+    val top:Float,val heroHeight:Float,val avatarShift:Float,val incomingGap:Float,
+    val controlsGap:Float,val conferenceControlsGap:Float,val controlSize:Float,val endSize:Float
+)
+internal fun callLayoutSpec(width:Float,height:Float,fontScale:Float):CallLayoutSpec {
+    val scale=(width/390f).coerceIn(0.82f,1.12f)
+    val accessible=fontScale>1.18f
+    return CallLayoutSpec(
+        top=(48f*scale).coerceAtLeast(30f),
+        heroHeight=190f*scale,
+        avatarShift=24f*scale,
+        incomingGap=if(accessible)48f else (194f*scale+(height-795f*scale)).coerceIn(42f,230f),
+        controlsGap=if(accessible)16f else 29f*scale,
+        conferenceControlsGap=if(accessible)12f else 7f*scale,
+        controlSize=(56f*scale).coerceAtLeast(52f),
+        endSize=(58f*scale).coerceAtLeast(52f)
+    )
 }
 
 private fun permittedNumber(call:Call,locked:Boolean):String =
@@ -164,64 +187,92 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
         Brush.verticalGradient(listOf(p.card,p.page,p.page)))) {
         val minimum=maxHeight
         val compact=maxWidth<350.dp
+        val scale=LocalDensity.current.fontScale
+        val spec=callLayoutSpec(maxWidth.value,maxHeight.value,scale)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=minimum)
-            .padding(horizontal=if(compact)12.dp else 16.dp,vertical=14.dp),
-            verticalArrangement=Arrangement.SpaceBetween,horizontalAlignment=Alignment.CenterHorizontally) {
-            Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp),modifier=Modifier.fillMaxWidth()) {
-                Spacer(Modifier.height(if(conference)18.dp else 30.dp))
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    PhoneGlyph(if(conference)"contacts" else "phone",p.muted,Modifier.size(14.dp))
-                    Text(listOf(heading,line).filter{it.isNotBlank()}.joinToString(" · "),fontSize=12.sp,color=p.muted,textAlign=TextAlign.Center)
+            .padding(horizontal=if(compact)12.dp else 14.dp),
+            horizontalAlignment=Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(spec.top.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min=19.dp),contentAlignment=Alignment.Center) {
+                Row(Modifier.padding(horizontal=32.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    PhoneGlyph(if(conference)"contacts" else "phone",p.muted,Modifier.size(13.dp))
+                    Text(listOf(heading,line).filter{it.isNotBlank()}.joinToString(" · "),fontSize=11.5.sp,lineHeight=14.sp,letterSpacing=0.sp,color=p.muted,textAlign=TextAlign.Center)
                 }
-                if(conference) {
-                    Text(if(children.isNotEmpty())"Conference Call (${children.size} People)" else "Conference Call",color=p.ink,
-                        fontWeight=FontWeight.SemiBold,fontSize=25.sp,textAlign=TextAlign.Center)
-                    if(elapsed!=null)ActiveTime(elapsed)
-                    Text(if(children.isEmpty())"Participant details unavailable from carrier" else if(hdAudio)"HD Voice · Android Telecom" else "Managed by Android Telecom",color=p.muted,fontSize=13.sp)
-                } else {
-                    CallAvatarHero(identity,compact)
-                    Text(identity.name.ifBlank{"Phone call"},color=p.ink,fontSize=32.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
-                    if(elapsed!=null)ActiveTime(elapsed)
-                    if(identity.number.isNotBlank() && identity.number!=identity.name)Text(identity.number+(if(hdAudio)" · HD Voice"else ""),fontSize=17.sp,color=p.muted,textAlign=TextAlign.Center)
-                    if(!incoming&&!active&&!holding)Text(if(ending)"Ending…" else "Calling…",color=p.muted,fontSize=14.sp)
-                    val subtitle=listOf(identity.subtitle,if(identity.favorite)"Favorite" else "").filter{it.isNotBlank()}.joinToString(" · ")
-                    if(subtitle.isNotBlank())Text(subtitle,fontSize=13.sp,color=p.muted,textAlign=TextAlign.Center)
-                }
-                if(incoming) Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.padding(top=10.dp)) {
-                    OutlinedButton(onClick={panel="reminder"},contentPadding=PaddingValues(horizontal=12.dp,vertical=5.dp)) {
-                        PhoneGlyph("clock",p.muted,Modifier.size(15.dp));Spacer(Modifier.width(5.dp));Text("Remind me",fontSize=12.sp)
+                if(!incoming) {
+                    IconButton(onClick=onReturn,modifier=Modifier.align(Alignment.CenterStart).size(32.dp).semantics{contentDescription="Return to phone"}) {
+                        PhoneGlyph("back",p.muted,Modifier.size(17.dp))
                     }
-                    OutlinedButton(onClick={panel="reply"},contentPadding=PaddingValues(horizontal=12.dp,vertical=5.dp),enabled=responses.isNotEmpty()) {
-                        PhoneGlyph("message",p.muted,Modifier.size(15.dp));Spacer(Modifier.width(5.dp));Text("Message reply",fontSize=12.sp)
+                    if(active&&audio!=null&&service!=null)IconButton(onClick={panel="audio"},
+                        modifier=Modifier.align(Alignment.CenterEnd).size(32.dp).semantics{contentDescription="Choose audio output"}) {
+                        CallControlIcon("speaker",p.muted,Modifier.size(19.dp))
                     }
                 }
             }
-            Spacer(Modifier.height(if(incoming)28.dp else 16.dp))
             if(conference) {
-                CallPanel {
-                    Text("PARTICIPANTS",color=p.muted,fontSize=12.sp,modifier=Modifier.padding(horizontal=12.dp,vertical=9.dp))
-                    if(children.isEmpty())Text("The carrier has not exposed participants individually.",color=p.muted,modifier=Modifier.padding(12.dp))
-                    children.forEach { child->
-                        HorizontalDivider(color=p.border,thickness=0.6.dp)
-                        val participant=callerIdentity(child,locked,revision)
-                        Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            PhoneListAvatar(participant.name.take(1).uppercase(),known=participant.favorite||participant.number.isNotBlank(),favorite=participant.favorite,modifier=Modifier.size(36.dp))
-                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                                Text(participant.name,color=p.ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
-                                if(participant.number.isNotBlank()&&participant.number!=participant.name)Text(participant.number,color=p.muted,fontSize=11.sp)
-                                if(participant.subtitle.isNotBlank())Text(participant.subtitle,color=p.muted,fontSize=11.sp)
-                            }
-                            Text(callStateLabel(child.state),color=p.muted,fontSize=11.sp)
-                            PhoneListButton("phone","Remove participant",{if(!locked && isPresent(child)&&child.details.can(Call.Details.CAPABILITY_DISCONNECT_FROM_CONFERENCE))perform{child.disconnect()}},
-                                enabled=!locked&&child.details.can(Call.Details.CAPABILITY_DISCONNECT_FROM_CONFERENCE),circle=true)
-                        }
+                Spacer(Modifier.height(18.dp))
+                Text(if(children.isNotEmpty())"Conference Call (${children.size} People)" else "Conference Call",color=p.ink,
+                    fontWeight=FontWeight.SemiBold,fontSize=24.sp,lineHeight=29.sp,letterSpacing=0.sp,textAlign=TextAlign.Center)
+                if(elapsed!=null){Spacer(Modifier.height(7.dp));ActiveTime(elapsed)}
+                Spacer(Modifier.height(7.dp))
+                Text(if(children.isEmpty())"Participant details unavailable from carrier" else if(hdAudio)"HD Voice · Android Telecom" else "Managed by Android Telecom",
+                    color=p.muted,fontSize=12.sp,lineHeight=16.sp,textAlign=TextAlign.Center)
+                Spacer(Modifier.height(22.dp))
+            } else {
+                CallAvatarHero(identity,spec)
+                if(incoming)Spacer(Modifier.height(14.dp))
+                Text(identity.name.ifBlank{"Phone call"},color=p.ink,fontSize=32.sp,lineHeight=38.sp,letterSpacing=(-0.7).sp,
+                    fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+                if(elapsed!=null){Spacer(Modifier.height(5.dp));ActiveTime(elapsed)}
+                if(identity.number.isNotBlank() && identity.number!=identity.name){
+                    Spacer(Modifier.height(3.dp))
+                    Text(identity.number+(if(hdAudio)" · HD Voice"else ""),fontSize=17.sp,lineHeight=22.sp,color=p.muted,textAlign=TextAlign.Center)
+                }
+                if(!incoming&&!active&&!holding) {
+                    Spacer(Modifier.height(5.dp))
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        if(!ending)CallingIndicator(p.muted)
+                        Text(if(ending)"Ending…" else "Calling…",color=p.muted,fontSize=13.sp,lineHeight=17.sp)
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick=onAddCaller,enabled=canAdd,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("Add Caller",fontSize=11.sp)}
-                    OutlinedButton(onClick={panel="split"},enabled=!locked&&children.any{it.details.can(Call.Details.CAPABILITY_SEPARATE_FROM_CONFERENCE)},modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("Split Call",fontSize=11.sp)}
-                    OutlinedButton(onClick={panel="manage"},modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("Manage",fontSize=11.sp)}
+                val subtitle=listOf(identity.subtitle,if(identity.favorite)"Favorite" else "").filter{it.isNotBlank()}.joinToString(" · ")
+                if(subtitle.isNotBlank()&&!active&&!holding){
+                    Spacer(Modifier.height(5.dp))
+                    Text(subtitle,fontSize=13.sp,lineHeight=17.sp,color=p.muted,textAlign=TextAlign.Center)
                 }
+                if(incoming) {
+                    Spacer(Modifier.height(24.dp))
+                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        CallPill("reminder","Remind me",true){panel="reminder"}
+                        CallPill("message","Message reply",responses.isNotEmpty()){panel="reply"}
+                    }
+                    Spacer(Modifier.height(spec.incomingGap.dp))
+                } else Spacer(Modifier.height(if(active||holding)49.dp else 34.dp))
+            }
+            if(conference) {
+                fun remove(child:Call) {
+                    if(!locked && isPresent(child)&&child.details.can(Call.Details.CAPABILITY_DISCONNECT_FROM_CONFERENCE))perform{child.disconnect()}
+                }
+                CallPanel {
+                    Text("PARTICIPANTS",color=p.muted,fontSize=12.sp,lineHeight=15.sp,modifier=Modifier.padding(horizontal=14.dp,vertical=11.dp))
+                    if(children.isEmpty())Text("The carrier has not exposed participants individually.",color=p.muted,modifier=Modifier.padding(12.dp))
+                    else {
+                        HorizontalDivider(color=p.border,thickness=0.6.dp)
+                        ConferenceParticipant(children.first(),locked,revision,{remove(children.first())})
+                    }
+                }
+                children.drop(1).forEach { child->
+                    Spacer(Modifier.height(5.dp))
+                    CallPanel { ConferenceParticipant(child,locked,revision,{remove(child)}) }
+                }
+                Spacer(Modifier.height(10.dp))
+                CallPanel {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                        ConferenceTool("plus","Add Caller","Add a person",canAdd,Modifier.weight(1f),onAddCaller)
+                        ConferenceTool("split","Split Call","Separate line",!locked&&children.any{it.details.can(Call.Details.CAPABILITY_SEPARATE_FROM_CONFERENCE)},Modifier.weight(1f)){panel="split"}
+                        ConferenceTool("info","Manage","Call details",true,Modifier.weight(1f)){panel="manage"}
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
             }
             if(otherRoots.isNotEmpty()) CallPanel {
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -247,66 +298,84 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
                 }
             }
             if(!incoming) {
-                Column(verticalArrangement=Arrangement.spacedBy(12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Column(verticalArrangement=Arrangement.spacedBy((if(conference)spec.conferenceControlsGap else spec.controlsGap).dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
                         CallRoundControl("speaker",if(audio?.route==CallAudioState.ROUTE_SPEAKER)"Speaker on" else "Speaker",
-                            enabled=active&&audio!=null&&service!=null,selected=audio?.route==CallAudioState.ROUTE_SPEAKER){
+                            enabled=active&&audio!=null&&service!=null,selected=audio?.route==CallAudioState.ROUTE_SPEAKER,size=spec.controlSize.dp){
                             if(audio!=null&&service!=null) {
                                 val preferred=if(audio.route==CallAudioState.ROUTE_SPEAKER)CallAudioState.ROUTE_EARPIECE else CallAudioState.ROUTE_SPEAKER
                                 if(audio.supportedRouteMask and preferred==preferred)perform{service.chooseAudioRoute(preferred)} else panel="audio"
                             }
                         }
-                        CallRoundControl("keypad","Keypad",enabled=active){panel="keypad"}
-                        CallRoundControl("mic",if(audio?.isMuted==true)"Unmute" else "Mute",enabled=active&&audio!=null&&service!=null,selected=audio?.isMuted==true){perform{service?.toggleMute()}}
+                        CallRoundControl("keypad","Keypad",enabled=active,size=spec.controlSize.dp){panel="keypad"}
+                        CallRoundControl("mic",if(audio?.isMuted==true)"Unmute" else "Mute",enabled=active&&audio!=null&&service!=null,selected=audio?.isMuted==true,size=spec.controlSize.dp){perform{service?.toggleMute()}}
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
                         if(active||holding||conference) {
                             CallRoundControl("hold",if(holding)"Resume" else if(conference)"Hold conference" else "Hold",
-                                enabled=call.details.can(Call.Details.CAPABILITY_HOLD)&&(active||holding),selected=holding) {
+                                enabled=call.details.can(Call.Details.CAPABILITY_HOLD)&&(active||holding),selected=holding,size=spec.controlSize.dp) {
                                 perform { if(call.state==Call.STATE_ACTIVE&&call.details.can(Call.Details.CAPABILITY_HOLD))call.hold()
                                     else if(call.state==Call.STATE_HOLDING&&call.details.can(Call.Details.CAPABILITY_HOLD))call.unhold() }
                             }
-                            CallRoundControl("plus","Add call",enabled=canAdd,onClick=onAddCaller)
+                            CallRoundControl("plus","Add call",enabled=canAdd,size=spec.controlSize.dp,onClick=onAddCaller)
                         } else {
-                            CallRoundControl("plus","Add call",enabled=canAdd,onClick=onAddCaller)
-                            CallRoundControl("video","Video",enabled=false){}
+                            CallRoundControl("plus","Add call",enabled=canAdd,size=spec.controlSize.dp,onClick=onAddCaller)
+                            CallRoundControl("video","Video unavailable",enabled=false,size=spec.controlSize.dp){}
                         }
-                        CallRoundControl("note","Note",enabled=!locked&&noteNumber!=null,onClick=::openNote)
+                        CallRoundControl("note","Note",enabled=!locked&&noteNumber!=null,size=spec.controlSize.dp,onClick=::openNote)
                     }
                 }
-                if(active && audio!=null && service!=null) TextButton(onClick={panel="audio"}){Text("Audio output",fontSize=11.sp)}
                 if(active && call.details.can(Call.Details.CAPABILITY_MERGE_CONFERENCE)) {
                     TextButton(onClick={if(!locked&&call.details.can(Call.Details.CAPABILITY_MERGE_CONFERENCE))perform{call.mergeConference()}},enabled=!locked){Text("Merge conference")}
                 }
             }
             if(failure.isNotBlank())Text(failure,color=p.danger,fontSize=12.sp,textAlign=TextAlign.Center,modifier=Modifier.padding(vertical=5.dp))
-            Spacer(Modifier.height(15.dp))
             if(incoming) {
-                Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                    EndOrAnswer("Decline",false){perform{if(call.state==Call.STATE_RINGING)call.reject(false,null)}}
+                Row(Modifier.fillMaxWidth().padding(horizontal=15.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    EndOrAnswer("Decline",false,size=spec.endSize.dp){perform{if(call.state==Call.STATE_RINGING)call.reject(false,null)}}
                     IncomingSwipeBar(Modifier.weight(1f).padding(horizontal=8.dp),onAccept={perform{if(call.state==Call.STATE_RINGING)call.answer(VideoProfile.STATE_AUDIO_ONLY)}},
                         onDecline={perform{if(call.state==Call.STATE_RINGING)call.reject(false,null)}})
-                    EndOrAnswer("Accept",true){perform{if(call.state==Call.STATE_RINGING)call.answer(VideoProfile.STATE_AUDIO_ONLY)}}
+                    EndOrAnswer("Accept",true,size=spec.endSize.dp){perform{if(call.state==Call.STATE_RINGING)call.answer(VideoProfile.STATE_AUDIO_ONLY)}}
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(29.dp))
                 CallPanel {
-                    Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text("Quick response with message:",color=p.ink,fontWeight=FontWeight.Medium)
+                    Column(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                        Box(Modifier.align(Alignment.CenterHorizontally).width(31.dp).height(4.dp).background(p.border,CircleShape))
+                        Text("Quick response with message:",color=p.ink,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
                         if(responses.isEmpty()) Text(if(locked)"Unlock to view approved carrier responses." else "Text response unavailable for this call.",color=p.muted,fontSize=12.sp)
                         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                            responses.forEach{response->OutlinedButton(onClick={useResponse(response)},contentPadding=PaddingValues(horizontal=10.dp,vertical=5.dp)){Text(response,fontSize=12.sp)}}
+                            responses.forEach{response->CallPill(null,response,true){useResponse(response)}}
                         }
                     }
                 }
             } else {
-                EndOrAnswer(if(conference)"End Call (All)" else "End call",false,enabled=!ending){
+                if(active&&!conference){
+                    Spacer(Modifier.height(17.dp))
+                    Column(Modifier.clip(RoundedCornerShape(10.dp)).background(p.card).border(0.7.dp,p.border,RoundedCornerShape(10.dp)).padding(horizontal=12.dp,vertical=8.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                            Box(Modifier.size(7.dp).background(p.muted,CircleShape));Text("Call recording not enabled",color=p.ink,fontSize=12.sp,fontWeight=FontWeight.Medium)
+                        }
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                            PhoneGlyph("voicemail",p.muted,Modifier.size(11.dp));Text("Audio managed by Android Telecom",color=p.muted,fontSize=11.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(if(conference)6.dp else if(active||holding)20.dp else 40.dp))
+                EndOrAnswer(if(conference)"End Call (All)" else "End call",false,enabled=!ending,size=spec.endSize.dp){
                     perform{if(call.state!=Call.STATE_RINGING&&call.state!=Call.STATE_DISCONNECTED)call.disconnect()}
                 }
-                if(line.isNotBlank())Text(line,color=p.muted,fontSize=12.sp,modifier=Modifier.border(0.7.dp,p.border,CircleShape).padding(horizontal=12.dp,vertical=6.dp))
-                Text("Android Telecom · Call recording not enabled",color=p.muted,fontSize=11.sp,textAlign=TextAlign.Center,
-                    modifier=Modifier.padding(top=12.dp).border(0.7.dp,p.border,RoundedCornerShape(18.dp)).padding(horizontal=10.dp,vertical=6.dp))
-                TextButton(onClick=onReturn){Text("Return to phone",fontSize=12.sp)}
+                if(!active&&!conference&&line.isNotBlank()){
+                    Spacer(Modifier.height(9.dp))
+                    Text(line,color=p.muted,fontSize=12.sp,modifier=Modifier.border(0.7.dp,p.border,CircleShape).background(p.chip,CircleShape).padding(horizontal=12.dp,vertical=6.dp))
+                }
+                Spacer(Modifier.height(if(conference||active)14.dp else 24.dp))
+                Row(Modifier.border(0.7.dp,p.border,RoundedCornerShape(18.dp)).background(p.card,RoundedCornerShape(18.dp))
+                    .padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    PhoneGlyph("phone",p.muted,Modifier.size(12.dp))
+                    Text(listOf("Android Telecom",line).filter{it.isNotBlank()}.joinToString(" · "),color=p.muted,fontSize=11.sp,textAlign=TextAlign.Center)
+                }
             }
+            Spacer(Modifier.height(12.dp))
         }
     }
 
@@ -364,22 +433,83 @@ private fun callStateLabel(state:Int)=when(state) {
     }
 }
 
-@Composable private fun CallAvatarHero(identity:CallerIdentity,compact:Boolean) {
+@Composable private fun CallAvatarHero(identity:CallerIdentity,spec:CallLayoutSpec) {
     val p=phonePalette()
-    Box(Modifier.fillMaxWidth().height(if(compact)184.dp else 215.dp),contentAlignment=Alignment.Center) {
+    val avatarSize=(spec.controlSize/56f*101f).dp
+    Box(Modifier.fillMaxWidth().height(spec.heroHeight.dp),contentAlignment=Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val base=size.height*0.26f
-            listOf(1.15f,1.35f,1.55f,1.9f,2.3f,2.7f,3.1f).forEachIndexed{i,factor->
-                drawCircle(if(i<3)p.accent.copy(alpha=0.12f-i*0.02f)else p.border.copy(alpha=(7-i)*0.12f),base*factor,center,style=Stroke(if(i<2)2.5f else 1.5f))
+            val center=Offset(this.size.width/2,this.size.height/2+spec.avatarShift.dp.toPx())
+            val base=avatarSize.toPx()/2
+            // Two cool concentric rings around the avatar, and the reference's faint warm echo arcs.
+            listOf(1.10f,1.29f,1.48f).forEachIndexed{i,factor->
+                drawCircle(p.accent.copy(alpha=(0.17f-i*0.04f)),base*factor,center,style=Stroke((2-i*0.45f).dp.toPx()))
+            }
+            listOf(1.88f,2.36f,2.83f,3.30f).forEachIndexed{i,factor->
+                val r=base*factor
+                val offset=Offset(center.x-r,center.y-r)
+                val diameter=androidx.compose.ui.geometry.Size(r*2,r*2)
+                val color=p.border.copy(alpha=0.65f-i*0.14f)
+                drawArc(color,142f,76f,false,offset,diameter,style=Stroke(1.dp.toPx()))
+                drawArc(color,-38f,76f,false,offset,diameter,style=Stroke(1.dp.toPx()))
             }
         }
-        Box(Modifier.size(if(compact)103.dp else 112.dp).shadow(8.dp,CircleShape).border(4.dp,p.card,CircleShape)
+        Box(Modifier.offset(y=spec.avatarShift.dp).size(avatarSize).shadow(8.dp,CircleShape).border(4.dp,p.card,CircleShape)
             .clip(CircleShape).background(Color(0xFF0879CF)),contentAlignment=Alignment.Center) {
-            Text(identity.name.takeIf{identity.number.isNotBlank()||identity.favorite}?.take(1)?.uppercase() ?: "?",color=Color.White,fontSize=54.sp,fontWeight=FontWeight.Normal)
+            Text(identity.name.takeIf{identity.number.isNotBlank()||identity.favorite}?.take(1)?.uppercase() ?: "?",color=Color.White,fontSize=46.sp,lineHeight=52.sp,fontWeight=FontWeight.Normal)
         }
-        if(identity.favorite)Box(Modifier.offset(x=43.dp,y=42.dp).size(27.dp).shadow(2.dp,CircleShape).clip(CircleShape).background(Color(0xFF0879CF)).border(2.dp,p.card,CircleShape),contentAlignment=Alignment.Center){
+        if(identity.favorite)Box(Modifier.offset(x=avatarSize*0.34f,y=spec.avatarShift.dp+avatarSize*0.34f).size(28.dp).shadow(2.dp,CircleShape)
+            .clip(CircleShape).background(Color(0xFF0879CF)).border(2.dp,p.card,CircleShape),contentAlignment=Alignment.Center){
             PhoneGlyph("star",Color.White,Modifier.size(17.dp))
         }
+    }
+}
+
+@Composable private fun CallingIndicator(tone:Color) {
+    Row(horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.CenterVertically) {
+        (1..4).forEach{i->Box(Modifier.width(2.dp).height((2+i).dp).background(tone.copy(alpha=0.25f+i*0.14f),CircleShape))}
+    }
+}
+
+@Composable private fun CallPill(icon:String?,label:String,enabled:Boolean,click:()->Unit) {
+    val p=phonePalette()
+    Row(Modifier.heightIn(min=32.dp).clip(CircleShape).background(p.card).border(0.7.dp,p.border,CircleShape)
+        .clickable(enabled=enabled,role=Role.Button,onClick=click).padding(horizontal=12.dp,vertical=6.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        val tone=if(enabled)p.ink else p.muted.copy(alpha=0.6f)
+        if(icon!=null)CallControlIcon(icon,tone,Modifier.size(15.dp))
+        Text(label,color=tone,fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
+    }
+}
+
+@Composable private fun ConferenceParticipant(child:Call,locked:Boolean,revision:Int,onRemove:()->Unit) {
+    val p=phonePalette()
+    val identity=callerIdentity(child,locked,revision)
+    Row(Modifier.fillMaxWidth().heightIn(min=58.dp).padding(horizontal=14.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
+        PhoneListAvatar(identity.name.take(1).uppercase(),known=identity.favorite||identity.number.isNotBlank(),favorite=identity.favorite,modifier=Modifier.size(35.dp))
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            Text(identity.name,color=p.ink,fontSize=14.sp,lineHeight=17.sp,fontWeight=FontWeight.Medium)
+            if(identity.number.isNotBlank()&&identity.number!=identity.name)Text(identity.number,color=p.muted,fontSize=11.sp,lineHeight=14.sp)
+            if(identity.subtitle.isNotBlank())Text(identity.subtitle,color=p.muted,fontSize=11.sp,lineHeight=14.sp)
+        }
+        Text(callStateLabel(child.state),color=p.muted,fontSize=11.sp,lineHeight=14.sp)
+        val enabled=!locked&&child.details.can(Call.Details.CAPABILITY_DISCONNECT_FROM_CONFERENCE)
+        Box(Modifier.size(32.dp).clip(CircleShape).background(p.chip).border(0.7.dp,p.border,CircleShape)
+            .clickable(enabled=enabled,onClick=onRemove,role=Role.Button).semantics{contentDescription="Remove participant"},contentAlignment=Alignment.Center){
+            PhoneGlyph("phone",if(enabled)p.danger else p.muted.copy(alpha=0.45f),Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable private fun ConferenceTool(icon:String,label:String,subtitle:String,enabled:Boolean,modifier:Modifier=Modifier,click:()->Unit) {
+    val p=phonePalette();val shape=RoundedCornerShape(8.dp)
+    Column(modifier.heightIn(min=44.dp).clip(shape).background(p.chip).border(0.7.dp,p.border,shape)
+        .clickable(enabled=enabled,role=Role.Button,onClick=click).padding(horizontal=3.dp,vertical=5.dp),
+        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            CallControlIcon(icon,if(enabled)p.ink else p.muted.copy(alpha=0.45f),Modifier.size(13.dp))
+            Text(label,color=if(enabled)p.ink else p.muted,fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium)
+        }
+        Text(subtitle,color=p.muted,fontSize=9.sp,lineHeight=12.sp,textAlign=TextAlign.Center)
     }
 }
 
@@ -388,32 +518,52 @@ private fun callStateLabel(state:Int)=when(state) {
     Column(Modifier.fillMaxWidth().shadow(1.dp,shape).clip(shape).background(p.card).border(0.7.dp,p.border,shape),content=content)
 }
 
-@Composable private fun CallRoundControl(icon:String,label:String,enabled:Boolean,selected:Boolean=false,onClick:()->Unit) {
+@Composable private fun CallRoundControl(icon:String,label:String,enabled:Boolean,selected:Boolean=false,size:Dp=56.dp,onClick:()->Unit) {
     val p=phonePalette()
     val tone=if(!enabled)p.muted.copy(alpha=0.5f) else if(selected)p.accent else p.muted
-    Column(Modifier.widthIn(min=84.dp,max=107.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.size(58.dp).shadow(if(enabled)2.dp else 0.dp,CircleShape).clip(CircleShape).background(if(selected)p.badge else p.card)
-            .border(0.9.dp,if(selected)p.accent else p.border,CircleShape).clickable(enabled=enabled,role=Role.Button,onClick=onClick).semantics{contentDescription=label},
-            contentAlignment=Alignment.Center) {
-            if(icon=="hold")Canvas(Modifier.size(24.dp)){
-                drawLine(tone,Offset(size.width*0.32f,size.height*0.17f),Offset(size.width*0.32f,size.height*0.83f),size.width*0.22f)
-                drawLine(tone,Offset(size.width*0.68f,size.height*0.17f),Offset(size.width*0.68f,size.height*0.83f),size.width*0.22f)
-            } else if(icon=="speaker")Canvas(Modifier.size(25.dp)){
-                val mid=size.height/2
-                drawLine(tone,Offset(size.width*0.12f,mid),Offset(size.width*0.32f,mid),size.width*0.27f)
-                drawLine(tone,Offset(size.width*0.34f,size.height*0.27f),Offset(size.width*0.34f,size.height*0.73f),size.width*0.20f)
-                drawArc(tone,-65f,130f,false,Offset(size.width*0.23f,size.height*0.28f),androidx.compose.ui.geometry.Size(size.width*0.48f,size.height*0.44f),style=Stroke(2.4f))
-                drawArc(tone,-65f,130f,false,Offset(size.width*0.13f,size.height*0.12f),androidx.compose.ui.geometry.Size(size.width*0.8f,size.height*0.76f),style=Stroke(2.4f))
-            } else PhoneGlyph(icon,tone,Modifier.size(25.dp))
-        }
-        Text(label,color=if(enabled)p.ink else p.muted,fontSize=12.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
+    Column(Modifier.widthIn(min=84.dp,max=110.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(size).shadow(if(enabled)2.dp else 0.dp,CircleShape).clip(CircleShape).background(if(selected)p.badge else p.card)
+            .border(0.85.dp,if(selected)p.accent.copy(alpha=0.45f) else p.border,CircleShape).clickable(enabled=enabled,role=Role.Button,onClick=onClick).semantics{contentDescription=label},
+            contentAlignment=Alignment.Center) { CallControlIcon(icon,tone,Modifier.size(24.dp)) }
+        Text(label,color=if(enabled)p.ink else p.muted,fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center,letterSpacing=0.sp)
     }
 }
 
-@Composable private fun EndOrAnswer(label:String,accept:Boolean,enabled:Boolean=true,click:()->Unit) {
+@Composable private fun CallControlIcon(icon:String,tone:Color,modifier:Modifier=Modifier.size(24.dp)) {
+    if(icon !in setOf("hold","speaker","note","split","reminder","info")) {
+        PhoneGlyph(icon,tone,modifier);return
+    }
+    Canvas(modifier){
+        val w=size.width;val h=size.height
+        fun line(x:Float,y:Float,a:Float,b:Float,width:Float=0.075f)=drawLine(tone,Offset(w*x,h*y),Offset(w*a,h*b),w*width,androidx.compose.ui.graphics.StrokeCap.Round)
+        when(icon){
+            "hold"->{
+                drawRoundRect(tone,Offset(w*0.28f,h*0.17f),androidx.compose.ui.geometry.Size(w*0.18f,h*0.66f),androidx.compose.ui.geometry.CornerRadius(w*0.055f))
+                drawRoundRect(tone,Offset(w*0.58f,h*0.17f),androidx.compose.ui.geometry.Size(w*0.18f,h*0.66f),androidx.compose.ui.geometry.CornerRadius(w*0.055f))
+            }
+            "speaker"->{
+                val path=androidx.compose.ui.graphics.Path().apply{moveTo(w*0.06f,h*0.38f);lineTo(w*0.26f,h*0.38f);lineTo(w*0.54f,h*0.15f);lineTo(w*0.54f,h*0.85f);lineTo(w*0.26f,h*0.62f);lineTo(w*0.06f,h*0.62f);close()};drawPath(path,tone)
+                drawArc(tone,-57f,114f,false,Offset(w*0.30f,h*0.28f),androidx.compose.ui.geometry.Size(w*0.46f,h*0.44f),style=Stroke(w*0.078f,cap=androidx.compose.ui.graphics.StrokeCap.Round))
+                drawArc(tone,-55f,110f,false,Offset(w*0.22f,h*0.10f),androidx.compose.ui.geometry.Size(w*0.74f,h*0.80f),style=Stroke(w*0.075f,cap=androidx.compose.ui.graphics.StrokeCap.Round))
+            }
+            "note"->{
+                val path=androidx.compose.ui.graphics.Path().apply{moveTo(w*0.54f,h*0.16f);lineTo(w*0.15f,h*0.16f);quadraticBezierTo(w*0.10f,h*0.16f,w*0.10f,h*0.24f);lineTo(w*0.10f,h*0.82f);quadraticBezierTo(w*0.10f,h*0.89f,w*0.18f,h*0.89f);lineTo(w*0.77f,h*0.89f);quadraticBezierTo(w*0.85f,h*0.89f,w*0.85f,h*0.81f);lineTo(w*0.85f,h*0.47f)}
+                drawPath(path,tone,style=Stroke(w*0.075f,cap=androidx.compose.ui.graphics.StrokeCap.Round))
+                line(0.39f,0.59f,0.90f,0.08f,0.13f);line(0.39f,0.59f,0.34f,0.66f,0.07f)
+            }
+            "split"->{line(0.10f,0.23f,0.35f,0.23f);line(0.35f,0.23f,0.67f,0.77f);line(0.67f,0.77f,0.90f,0.77f);line(0.73f,0.60f,0.90f,0.77f);line(0.73f,0.94f,0.90f,0.77f);line(0.10f,0.77f,0.35f,0.77f);line(0.35f,0.77f,0.67f,0.23f);line(0.67f,0.23f,0.90f,0.23f);line(0.73f,0.06f,0.90f,0.23f);line(0.73f,0.40f,0.90f,0.23f)}
+            "reminder"->{
+                val path=androidx.compose.ui.graphics.Path().apply{moveTo(w*0.17f,h*0.72f);lineTo(w*0.27f,h*0.58f);lineTo(w*0.27f,h*0.39f);cubicTo(w*0.27f,h*0.13f,w*0.73f,h*0.13f,w*0.73f,h*0.39f);lineTo(w*0.73f,h*0.58f);lineTo(w*0.83f,h*0.72f);close()};drawPath(path,tone);drawCircle(tone,w*0.075f,Offset(w*0.50f,h*0.83f));drawCircle(tone,w*0.055f,Offset(w*0.50f,h*0.15f))
+            }
+            "info"->{drawCircle(tone,w*0.40f,center,style=Stroke(w*0.075f));drawCircle(tone,w*0.045f,Offset(w*0.50f,h*0.31f));line(0.50f,0.45f,0.50f,0.68f)}
+        }
+    }
+}
+
+@Composable private fun EndOrAnswer(label:String,accept:Boolean,enabled:Boolean=true,size:Dp=58.dp,click:()->Unit) {
     val p=phonePalette();val tone=if(accept)Color(0xFF14AD7D) else Color(0xFFE52331)
     Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(58.dp).shadow(7.dp,CircleShape).clip(CircleShape).background(if(enabled)tone else p.muted)
+        Box(Modifier.size(size).shadow(7.dp,CircleShape).clip(CircleShape).background(if(enabled)tone else p.muted)
             .clickable(enabled=enabled,role=Role.Button,onClick=click).semantics{contentDescription=label},contentAlignment=Alignment.Center) {
             if(accept)PhoneGlyph("phone",Color.White,Modifier.size(30.dp))
             else Canvas(Modifier.size(31.dp)) {
@@ -471,6 +621,6 @@ private fun callStateLabel(state:Int)=when(state) {
             Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(p.chip).border(0.6.dp,p.border,CircleShape))
             Box(Modifier.size(21.dp).shadow(1.dp,CircleShape).background(p.card,CircleShape).border(2.dp,p.border,CircleShape))
         }
-        Text("Swipe up to accept · down to decline",color=p.muted,fontSize=10.sp,textAlign=TextAlign.Center)
+        Text("Swipe up to accept · Swipe down to decline",color=p.muted,fontSize=9.sp,lineHeight=12.sp,textAlign=TextAlign.Center)
     }
 }

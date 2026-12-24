@@ -40,6 +40,18 @@ jobs:
           path: ${{ runner.temp }}/phone-debug/
           if-no-files-found: error
           retention-days: 5
+      - name: Capture available native visual evidence
+        continue-on-error: true
+        shell: bash
+        run: bash ci/phone-visual.sh
+      - name: Upload native visual result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: grapsee-phone-visual-${{ github.sha }}
+          path: ${{ runner.temp }}/phone-visual/
+          if-no-files-found: warn
+          retention-days: 5
 
   ios:
     name: iOS simulator build, fake handoff UI, and rules tests
@@ -52,3 +64,11 @@ jobs:
       - name: Build and check a disposable simulator
         shell: bash
         run: bash ci/phone-ios.sh
+      - name: Upload iPhone native visual result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: grapsee-phone-ios-visual-${{ github.sha }}
+          path: ${{ runner.temp }}/phone-ios-visual/
+          if-no-files-found: warn
+          retention-days: 5

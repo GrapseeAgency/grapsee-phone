@@ -71,3 +71,69 @@ final class HandoffReviewTests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 }
+
+/// Native simulator captures of actual availability states. Never requests a device handoff.
+final class VisualReferenceTests: XCTestCase {
+    private var app: XCUIApplication!
+    private var receipt: XCUIElement { app.staticTexts["syntheticHandoffReceipt"] }
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["--synthetic-handoff-ui", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(receipt.waitForExistence(timeout: 10))
+        assertNoHandoff()
+    }
+
+    private func assertNoHandoff(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(receipt.label, "Accepted: 0, unexpected: 0", file: file, line: line)
+    }
+
+    private func tapButton(_ prefix: String) {
+        let element = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+        for _ in 0..<4 {
+            if element.exists && element.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(element.waitForExistence(timeout: 5), "Missing button: " + prefix)
+        XCTAssertTrue(element.isHittable, "Button not visible: " + prefix)
+        element.tap()
+    }
+
+    private func capture(_ title: String, _ filename: String) {
+        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 5))
+        assertNoHandoff()
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = filename
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testCaptureNinePhoneToolPages() {
+        app.buttons["Home"].tap()
+        tapButton("Phone menu")
+        tapButton("Phone tools")
+        let pages: [(String, String)] = [
+            ("Incoming Call", "01-Incoming-Call"),
+            ("Outgoing Call", "02-Outgoing-Call"),
+            ("Active Call", "03-Active-Call"),
+            ("Voicemail", "04-Voicemail"),
+            ("Conference Call", "05-Conference-Call"),
+            ("SIM & Calling Line", "07-SIM-Calling-Line"),
+            ("Blocked Numbers", "08-Blocked-Numbers"),
+            ("Caller ID & Spam", "09-Caller-ID-Spam")
+        ]
+        for (title, filename) in pages {
+            tapButton(title)
+            capture(title, filename)
+            if title == "Voicemail" {
+                tapButton("Voicemail Detail")
+                capture("Voicemail Detail", "06-Voicemail-Detail")
+                app.buttons["Back"].tap()
+            }
+            app.buttons["Back"].tap()
+        }
+        assertNoHandoff()
+    }
+}

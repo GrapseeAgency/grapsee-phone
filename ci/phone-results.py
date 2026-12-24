@@ -25,6 +25,8 @@ FORBIDDEN_PREVIEW = (
 )
 
 
+VISUAL_UI_MARKERS = (b"Lcom/grapsee/phone/PhoneVisualReferenceTest;", b"captureRealNativeEmptyPages")
+
 def verify_apk(path, markers=(), no_preview=False):
     with ZipFile(path) as apk:
         names = set(apk.namelist())
@@ -48,6 +50,7 @@ def verify_apk(path, markers=(), no_preview=False):
 def android(build):
     verify_apk(build / "outputs/apk/debug/app-debug.apk", no_preview=True)
     verify_apk(build / "outputs/apk/androidTest/debug/app-debug-androidTest.apk", PHONE_UI_MARKERS)
+    verify_apk(build / "outputs/apk/androidTest/debug/app-debug-androidTest.apk", VISUAL_UI_MARKERS)
     suite = ET.parse(build / "test-results/testDebugUnitTest/TEST-com.grapsee.phone.DialRulesTest.xml")
     cases = suite.findall(".//testcase")
     if len(cases) < 4 or any(c.find(tag) is not None for c in cases

@@ -31,3 +31,21 @@ The following rows record the pre-publication Linux host run. Its limitations de
 Run the commands in [Build and test](build.md) on supported hosts. Test rotation, relaunch, large text, dark mode, VoiceOver/TalkBack, duplicate rename, removal, unavailable-handler messaging and storage failures. Do not test with emergency or service numbers. Use the fake-handoff Android tests, or stop at the confirmation on a test device.
 
 Direction of evidence matters: the tests show that preparing and validating local numbers works. They do not prove a telephone call was placed, an account was connected, or an app was published.
+
+
+## Nine-page reference correction
+
+The native call and conference surfaces, voicemail cards and playback availability controls,
+calling-line cards, blocklist and local safety cards were corrected against the normalized
+reference geometry (672×1456 artwork rendered at approximately 390dp).
+The artwork's sample callers, recording/transcript claims and carrier assertions are not
+included in the installable app. Real OS data determines which controls are available.
+
+The optional Android visual step runs only on an already-installed, accessible disposable
+emulator with compatible system image and virtualization. No SDK downloads, permission
+changes or device access are attempted. The screenshots come from actual native UI
+entrypoints with empty data and no handoffs, not mockups. Its status explicitly distinguishes
+passed, skipped, and failed capture; the APK is uploaded before this optional step. iPhone
+capability screenshots similarly use separate native simulator navigation. Neither the
+build nor these screenshots verifies real cellular calls, carrier mailbox data, or
+physical-device fidelity.
