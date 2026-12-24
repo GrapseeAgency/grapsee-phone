@@ -2,9 +2,12 @@ package com.grapsee.phone
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -75,14 +78,14 @@ internal fun scanLocalSpam(history:List<DisplayCall>,flags:Set<String>,now:Long)
     }
     Column(modifier.fillMaxSize().background(p.page)){
         NetworkHeader("Caller ID & Spam",onBack,{info="About Caller ID & Spam"},actionIcon="shield")
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=9.dp)){
-            NetworkSection("PROTECTION & IDENTIFICATION")
+        NetworkBody(Modifier.weight(1f)){
+            NetworkSection("PROTECTION & IDENTIFICATION",top=2)
             NetworkCard{
                 NetworkManaged("Caller ID & Spam Protection","No verified caller reputation or identity database.",toggle=true,action={info="Caller ID & Spam Protection"})
                 NetworkDivider()
-                Row(Modifier.fillMaxWidth().heightIn(min=54.dp).padding(horizontal=14.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                Row(Modifier.fillMaxWidth().heightIn(min=49.dp).padding(horizontal=15.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                     Column(Modifier.weight(1f)){
-                        Text("Warn about locally marked callers",fontSize=13.sp,lineHeight=16.sp,color=p.ink,fontWeight=FontWeight.Medium)
+                        Text("Warn About Suspected Spam",fontSize=12.5.sp,lineHeight=15.sp,color=p.ink,fontWeight=FontWeight.Medium)
                         Text("Show an in-app warning for numbers you personally flagged.",fontSize=10.5.sp,lineHeight=13.sp,color=p.muted)
                     }
                     NetworkSwitch(enabled,ready&&!busy,{toggle(it)})
@@ -98,15 +101,22 @@ internal fun scanLocalSpam(history:List<DisplayCall>,flags:Set<String>,now:Long)
             }
             NetworkSection("LOCAL DATABASE & PRIVACY")
             NetworkCard{
-                NetworkManaged("Offline Spam List",count?.let{"$it manually flagged numbers · No downloaded database"}?:"Local list unavailable","database",value="Manage",action=onOpenManualFlags)
+                Row(Modifier.fillMaxWidth().heightIn(min=49.dp).padding(horizontal=15.dp,vertical=9.dp),horizontalArrangement=Arrangement.spacedBy(11.dp),verticalAlignment=Alignment.CenterVertically){
+                    NetworkGlyph("database",p.muted,Modifier.size(19.dp))
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text("Offline Spam List",fontSize=12.5.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium,color=p.ink)
+                        Text(count?.let{"$it manually flagged numbers · No downloaded database"}?:"Local list unavailable",fontSize=10.5.sp,lineHeight=13.sp,color=p.muted)
+                    }
+                    SpamAction("Manage",true,onOpenManualFlags)
+                }
                 NetworkDivider()
-                Row(Modifier.fillMaxWidth().heightIn(min=68.dp).padding(horizontal=14.dp,vertical=10.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.fillMaxWidth().heightIn(min=61.dp).padding(horizontal=15.dp,vertical=9.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically){
                     NetworkGlyph("search",p.muted,Modifier.size(19.dp))
                     Column(Modifier.weight(1f)){
-                        Text("Scan Recent Call Log",fontSize=13.sp,lineHeight=16.sp,color=p.ink,fontWeight=FontWeight.Medium)
+                        Text("Scan Recent Call Log",fontSize=12.5.sp,lineHeight=15.sp,color=p.ink,fontWeight=FontWeight.Medium)
                         Text(if(history==null)"Call history unavailable. Enable it explicitly in Phone first." else "Check the past 30 days of already available calls against your local manual flags only.",fontSize=10.5.sp,lineHeight=13.sp,color=p.muted)
                     }
-                    OutlinedButton(onClick={runScan()},enabled=history!=null&&ready&&!busy,contentPadding=PaddingValues(horizontal=9.dp,vertical=3.dp),modifier=Modifier.heightIn(min=28.dp)){Text(if(busy)"Working…" else "Scan Now",fontSize=11.sp)}
+                    SpamAction(if(busy)"Working…" else "Scan Now",history!=null&&ready&&!busy,{runScan()})
                 }
                 scan?.takeIf{history!=null}?.let{result->
                     NetworkDivider();Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -117,8 +127,19 @@ internal fun scanLocalSpam(history:List<DisplayCall>,flags:Set<String>,now:Long)
                 }
             }
             if(notice.isNotBlank())Text(notice,Modifier.padding(9.dp),fontSize=11.sp,color=p.danger)
-            NetworkFooter("Local-only privacy: No contacts, call logs, personal labels or numbers are uploaded. No automatic call or message suppression is enabled here.")
+            Spacer(Modifier.weight(1f))
+            NetworkFooter("Local-only privacy · No contacts, call logs, personal labels or numbers are uploaded. No automatic call or message suppression is enabled here.")
         }
     }
     if(info.isNotBlank())PhoneSheet(onDismissRequest={info=""},title={Text(info)},text={Text("This feature is not connected to a caller reputation service, verified business directory or automatic filtering. The local warning option uses only your manual labels; review individual blocked numbers or your local flags.")},confirmButton={TextButton(onClick={info="";onOpenManualFlags()}){Text("Manual flags")}},dismissButton={TextButton(onClick={info=""}){Text("Close")}})
+}
+
+
+@Composable private fun SpamAction(label:String,enabled:Boolean,onClick:()->Unit){
+    val p=phonePalette();val shape=RoundedCornerShape(6.dp)
+    Box(Modifier.heightIn(min=40.dp).clickable(enabled=enabled,role=Role.Button,onClick=onClick),contentAlignment=Alignment.Center){
+        Box(Modifier.clip(shape).border(0.75.dp,p.border,shape).padding(horizontal=9.dp,vertical=5.dp)){
+            Text(label,fontSize=10.5.sp,lineHeight=13.sp,color=if(enabled)p.accent else p.muted,fontWeight=FontWeight.Medium)
+        }
+    }
 }

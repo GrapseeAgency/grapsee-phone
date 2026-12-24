@@ -59,7 +59,7 @@ def android(build):
         raise ValueError("Expected at least four passing, unskipped Android rule tests")
     for name,minimum in (("CallHistoryDetailTest",2),("FavoriteStateTest",2),("ContactMetaTest",2),("PhoneRecentSearchTest",2),
                          ("BlockNumberRulesTest",1),("PhoneCallScreenTest",1),("PhoneRoutingTest",3),("PhoneVoicemailTest",1),
-                         ("PhoneInteractionTest",3),("QuickReplyRulesTest",3),("LocalSpamScanTest",1),("PhoneSettingsTest",2)):
+                         ("PhoneInteractionTest",3),("QuickReplyRulesTest",3),("LocalSpamScanTest",1),("PhoneSettingsTest",3)):
         report=ET.parse(build / f"test-results/testDebugUnitTest/TEST-com.grapsee.phone.{name}.xml")
         checks=report.findall(".//testcase")
         if len(checks)<minimum or any(c.find(tag) is not None for c in checks for tag in ("error","failure","skipped")):

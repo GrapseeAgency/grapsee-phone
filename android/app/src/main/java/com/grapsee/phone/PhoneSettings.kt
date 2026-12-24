@@ -70,12 +70,12 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
         FeatureHeader("Phone Settings",onBack,firstIcon="search",firstLabel="Search settings",onFirst={search=!search;if(!search)query=""},
             secondIcon="help",secondLabel="Phone settings help",onSecond={sheet="help"})
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=14.5.dp),
-            verticalArrangement=Arrangement.spacedBy(14.dp)){
+            verticalArrangement=Arrangement.spacedBy(15.dp)){
             if(search)OutlinedTextField(query,{query=it.take(120)},Modifier.fillMaxWidth(),singleLine=true,
                 label={Text("Search settings")},leadingIcon={PhoneSettingGlyph("search",p.muted,Modifier.size(19.dp))},shape=RoundedCornerShape(9.dp))
             if(query.isBlank()){
                 FeatureCard {
-                    Row(Modifier.fillMaxWidth().clickable(role=Role.Button){sheet="account"}.heightIn(min=52.dp).padding(horizontal=12.dp,vertical=9.dp),
+                    Row(Modifier.fillMaxWidth().clickable(role=Role.Button){sheet="account"}.heightIn(min=52.dp).padding(horizontal=12.dp,vertical=8.dp),
                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                         Box(Modifier.size(28.dp).clip(CircleShape).background(p.chip).border(0.6.dp,p.border,CircleShape),contentAlignment=Alignment.Center){
                             if(profile.name.isNotBlank())Text(profile.name.take(1).uppercase(),fontSize=16.sp,color=p.ink)
@@ -83,18 +83,18 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                         }
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                             Text(when {
-                                readiness?.isDefault==true && readiness.canCall -> "Phone Account · ${lines.size} available calling ${if(lines.size==1)"line" else "lines"}"
+                                readiness?.isDefault==true && readiness.canCall -> "Phone Account · ${lines.size} calling ${if(lines.size==1)"line" else "lines"}"
                                 readiness?.isDefault==true -> "Phone Account · Calling unavailable"
                                 else -> "Phone Account · Local"
                             },color=p.ink,fontSize=12.5.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
-                            Text(if(profile.name.isNotBlank())"${profile.name} · Local My Card" else "No account synchronization",fontSize=10.5.sp,lineHeight=14.sp,color=p.muted)
+                            Text(if(profile.name.isNotBlank())"${profile.name} · Local My Card" else "Local profile · Not synchronized",fontSize=10.5.sp,lineHeight=14.sp,color=p.muted)
                         }
                     }
                 }
             }
             if(matches.isEmpty())FeatureCard{Text("No matching settings",Modifier.padding(14.dp),fontSize=13.sp,color=p.muted)}
             matches.groupBy{it.section}.forEach{(section,entries)->
-                Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+                Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
                     FeatureSection(section)
                     FeatureCard {
                         entries.forEachIndexed{i,entry->
@@ -104,8 +104,8 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                     }
                 }
             }
-            Text("Grapsee Phone · Local-first calling tools",color=p.muted,fontSize=10.5.sp,lineHeight=14.sp,
-                modifier=Modifier.fillMaxWidth().padding(bottom=8.dp),textAlign=TextAlign.Center)
+            Text("Grapsee Phone · Local-first communication",color=p.muted,fontSize=10.5.sp,lineHeight=14.sp,
+                modifier=Modifier.fillMaxWidth().padding(bottom=5.dp),textAlign=TextAlign.Center)
         }
     }
     if(sheet.isNotEmpty())PhoneSheet(onDismissRequest={sheet=""},title={Text(if(sheet=="account")"Phone Account" else "Phone Settings")},
@@ -134,11 +134,11 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                 label={Text("Search recordings")},leadingIcon={PhoneSettingGlyph("search",p.muted,Modifier.size(18.dp))})
             Column(Modifier.padding(horizontal=14.5.dp)){
                 FeatureCard {
-                    RecordingRow("Auto-Record Calls","Native cellular recording is not available to Grapsee",switch=true,onInfo={sheet="record"})
-                    FeatureDivider()
+                    RecordingRow("Auto-Record Calls","Cellular call recording unavailable",switch=true,onInfo={sheet="record"})
+                    HorizontalDivider(Modifier.padding(horizontal=14.5.dp),color=p.border,thickness=0.6.dp)
                     RecordingRow("Record All Contacts","No supported recording rules",value="Unavailable",onInfo={sheet="record"})
-                    FeatureDivider()
-                    RecordingRow("Audio Storage","No call recordings stored by Grapsee",switch=true,onInfo={sheet="storage"})
+                    HorizontalDivider(Modifier.padding(horizontal=14.5.dp),color=p.border,thickness=0.6.dp)
+                    RecordingRow("Audio Storage","No recording files stored by Grapsee",switch=true,onInfo={sheet="storage"})
                 }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=14.5.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)){
@@ -165,17 +165,38 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                                 Text("No audio has been captured or imported.",color=p.muted,fontSize=11.sp,lineHeight=14.sp)
                             }
                         }
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(p.chip.copy(alpha=0.45f))
-                            .border(0.6.dp,p.border,RoundedCornerShape(9.dp)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(p.chip.copy(alpha=0.35f))
+                            .border(0.6.dp,p.border,RoundedCornerShape(9.dp)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                Box(Modifier.size(24.dp).clip(CircleShape).background(p.badge),contentAlignment=Alignment.Center){
+                                Box(Modifier.size(23.dp).clip(CircleShape).background(p.badge)
+                                    .semantics{contentDescription="Playback unavailable"},contentAlignment=Alignment.Center){
                                     PhoneSettingGlyph("play",p.muted,Modifier.size(14.dp))
                                 }
-                                Text("Playback and transcription unavailable",Modifier.weight(1f),fontSize=11.sp,lineHeight=15.sp,color=p.muted)
+                                // A neutral unfilled track marks unavailable media; no synthetic waveform or time.
+                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                    Text("Playback unavailable",fontSize=10.5.sp,lineHeight=14.sp,color=p.muted)
+                                    HorizontalDivider(Modifier.fillMaxWidth(),color=p.border,thickness=1.dp)
+                                }
+                                PhoneSettingGlyph("speaker",p.muted,Modifier.size(17.dp))
+                                Text("Speed",fontSize=10.sp,color=p.muted)
                             }
-                            Text("Grapsee does not have system-level access to cellular call audio.",color=p.muted,fontSize=11.sp,lineHeight=15.sp)
+                            Text("No call audio or transcript is available.",color=p.ink,fontSize=11.sp,lineHeight=15.sp)
+                            BoxWithConstraints(Modifier.fillMaxWidth()){
+                                val narrow=maxWidth<305.dp||androidx.compose.ui.platform.LocalDensity.current.fontScale>1.18f
+                                if(narrow)Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                        RecordingAction("Call","phone",Modifier.weight(1f));RecordingAction("Message","message",Modifier.weight(1f))
+                                    }
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                        RecordingAction("Share Audio","share",Modifier.weight(1f));RecordingAction("Delete","delete",Modifier.weight(1f))
+                                    }
+                                }else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                    RecordingAction("Call","phone",Modifier.weight(0.8f));RecordingAction("Message","message",Modifier.weight(1f))
+                                    RecordingAction("Share Audio","share",Modifier.weight(1.2f));RecordingAction("Delete","delete",Modifier.weight(0.8f))
+                                }
+                            }
                         }
-                        TextButton(onClick=onHistory,contentPadding=PaddingValues(0.dp)){Text("Open call history & private notes",fontSize=12.sp)}
+                        TextButton(onClick=onHistory,contentPadding=PaddingValues(0.dp)){Text("Open call history & private notes",fontSize=11.5.sp)}
                     }
                 }
                 Spacer(Modifier.height(4.dp));FeatureSection("LAST WEEK")
@@ -256,14 +277,15 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
 
 @Composable private fun FeatureHeader(title:String,onBack:()->Unit,subtitle:String?=null,firstIcon:String?=null,firstLabel:String="",onFirst:()->Unit={},secondIcon:String?=null,secondLabel:String="",onSecond:()->Unit={}){
     val p=phonePalette()
-    Row(Modifier.fillMaxWidth().heightIn(min=70.dp).padding(start=4.dp,end=5.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
-        IconButton(onClick=onBack,modifier=Modifier.semantics{contentDescription="Back"}){PhoneSettingGlyph("back",p.muted,Modifier.size(21.dp))}
-        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-            Text(title,color=p.ink,fontSize=17.5.sp,lineHeight=21.sp,fontWeight=FontWeight.Medium,modifier=Modifier.semantics{heading()})
+    Row(Modifier.fillMaxWidth().heightIn(min=if(subtitle!=null)82.dp else 78.dp).padding(start=3.dp,end=4.dp,top=6.dp),
+        verticalAlignment=Alignment.CenterVertically){
+        IconButton(onClick=onBack,modifier=Modifier.size(44.dp).semantics{contentDescription="Back"}){PhoneSettingGlyph("back",p.muted,Modifier.size(22.dp))}
+        Column(Modifier.weight(1f).padding(start=3.5.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+            Text(title,color=p.ink,fontSize=17.sp,lineHeight=21.sp,fontWeight=FontWeight.Medium,modifier=Modifier.semantics{heading()})
             if(subtitle!=null)Text(subtitle,fontSize=11.sp,color=p.muted,lineHeight=14.sp)
         }
-        if(firstIcon!=null)IconButton(onClick=onFirst,modifier=Modifier.semantics{contentDescription=firstLabel}){PhoneSettingGlyph(firstIcon,p.muted,Modifier.size(21.dp))}
-        if(secondIcon!=null)IconButton(onClick=onSecond,modifier=Modifier.semantics{contentDescription=secondLabel}){PhoneSettingGlyph(secondIcon,p.muted,Modifier.size(21.dp))}
+        if(firstIcon!=null)IconButton(onClick=onFirst,modifier=Modifier.size(44.dp).semantics{contentDescription=firstLabel}){PhoneSettingGlyph(firstIcon,p.muted,Modifier.size(20.dp))}
+        if(secondIcon!=null)IconButton(onClick=onSecond,modifier=Modifier.size(44.dp).semantics{contentDescription=secondLabel}){PhoneSettingGlyph(secondIcon,p.muted,Modifier.size(20.dp))}
     }
 }
 @Composable private fun FeatureCard(content:@Composable ColumnScope.()->Unit){
@@ -274,11 +296,11 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
 @Composable private fun FeatureDivider(){HorizontalDivider(color=phonePalette().border,thickness=0.6.dp)}
 @Composable private fun FeatureRow(icon:String,title:String,summary:String,onClick:()->Unit){
     val p=phonePalette()
-    Row(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onClick).heightIn(min=44.dp).padding(horizontal=14.5.dp,vertical=7.dp),
+    Row(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onClick).heightIn(min=44.dp).padding(horizontal=14.5.dp,vertical=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
         PhoneSettingGlyph(icon,p.muted,Modifier.size(20.dp))
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)){
-            Text(title,color=p.ink,fontSize=12.5.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
+            Text(title,color=p.ink,fontSize=12.8.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
             Text(summary,color=p.muted,fontSize=10.5.sp,lineHeight=13.5.sp)
         }
         PhoneSettingGlyph("chevron",p.muted.copy(alpha=0.55f),Modifier.size(12.dp))
@@ -286,16 +308,27 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
 }
 @Composable private fun RecordingRow(title:String,detail:String,switch:Boolean=false,value:String="",onInfo:()->Unit){
     val p=phonePalette()
-    Row(Modifier.fillMaxWidth().heightIn(min=49.dp).padding(horizontal=14.5.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Column(Modifier.weight(1f)){
+    Row(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onInfo).heightIn(min=49.dp).padding(horizontal=14.5.dp,vertical=8.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
             Text(title,color=p.ink,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Medium)
             Text(detail,color=p.muted,fontSize=10.5.sp,lineHeight=14.sp)
         }
         if(switch)Box(Modifier.size(40.dp,23.dp).clip(CircleShape).background(p.chip).border(0.7.dp,p.border,CircleShape)
             .semantics{contentDescription="$title unavailable"},contentAlignment=Alignment.CenterStart){
-            Box(Modifier.padding(start=2.dp).size(18.dp).clip(CircleShape).background(p.card).border(0.55.dp,p.border,CircleShape))
-        }else Text(value,Modifier.clickable(role=Role.Button,onClick=onInfo),fontSize=11.sp,color=p.muted)
-        if(switch)IconButton(onClick=onInfo,modifier=Modifier.size(30.dp).semantics{contentDescription="$title details"}){PhoneSettingGlyph("info",p.muted,Modifier.size(15.dp))}
+            Box(Modifier.padding(start=2.dp).size(19.dp).clip(CircleShape).background(p.card).border(0.55.dp,p.border,CircleShape))
+        }else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            Text(value,fontSize=10.5.sp,color=p.muted);PhoneSettingGlyph("down",p.muted,Modifier.size(10.dp))
+        }
+    }
+}
+@Composable private fun RecordingAction(label:String,icon:String,modifier:Modifier=Modifier){
+    val p=phonePalette()
+    Row(modifier.heightIn(min=25.dp).border(0.6.dp,p.border,CircleShape).padding(horizontal=5.dp,vertical=4.dp)
+        .semantics{contentDescription="$label unavailable"},verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.Center){
+        PhoneSettingGlyph(icon,p.muted.copy(alpha=0.7f),Modifier.size(13.dp));Spacer(Modifier.width(3.dp))
+        Text(label,color=p.muted,fontSize=10.5.sp,lineHeight=13.sp,textAlign=TextAlign.Center)
     }
 }
 @Composable private fun FeatureStatusRow(title:String,value:String){
@@ -304,7 +337,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
     }
 }
 @Composable private fun PhoneSettingGlyph(name:String,color:Color,modifier:Modifier=Modifier.size(20.dp)){
-    if(name !in setOf("sim","forward","wifi","shield","bell","accessibility","palette","gear","play","help")){
+    if(name !in setOf("sim","forward","wifi","shield","bell","accessibility","palette","gear","play","help","speaker","block")){
         PhoneGlyph(name,color,modifier);return
     }
     Canvas(modifier){
@@ -314,7 +347,13 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
             fun path(block:Path.()->Unit)=drawPath(Path().apply(block),color,style=stroke)
             when(name){
                 "sim"->{path{moveTo(6f,2f);lineTo(14f,2f);lineTo(20f,8f);lineTo(20f,22f);lineTo(5f,22f);lineTo(5f,3f);close()};for(x in listOf(9f,13f,17f))for(y in listOf(13f,17f))drawRect(color,Offset(x-1f,y-1f),Size(2.5f,2.8f))}
-                "forward"->{path{moveTo(3f,21f);lineTo(3f,13f);quadraticBezierTo(3f,7f,10f,7f);lineTo(20f,7f)};line(15f,2f,20f,7f);line(20f,7f,15f,12f)}
+                "forward"->{
+                    path{moveTo(3.5f,4f);quadraticBezierTo(5f,2f,7f,4f);lineTo(10f,7f);lineTo(7f,10f)
+                        quadraticBezierTo(9f,15f,14f,17f);lineTo(17f,14f);lineTo(21f,17f);quadraticBezierTo(23f,19f,20f,21f)
+                        quadraticBezierTo(17f,23f,12f,20f);quadraticBezierTo(4f,16f,2f,8f);quadraticBezierTo(1f,5f,3.5f,4f);close()}
+                    path{moveTo(13f,10f);quadraticBezierTo(13f,5f,18f,5f);lineTo(22f,5f)}
+                    line(18f,1.5f,22f,5f);line(22f,5f,18f,8.5f)
+                }
                 "wifi"->{drawArc(color,223f,94f,false,Offset(0f,1f),Size(24f,22f),style=stroke);drawArc(color,223f,94f,false,Offset(4f,6f),Size(16f,16f),style=stroke);drawArc(color,225f,90f,false,Offset(8f,11f),Size(8f,8f),style=stroke);drawCircle(color,1.7f,Offset(12f,21f))}
                 "shield"->path{moveTo(12f,2.5f);lineTo(21f,6f);lineTo(20f,13f);quadraticBezierTo(19f,19f,12f,22f);quadraticBezierTo(5f,19f,4f,13f);lineTo(3f,6f);close()}
                 "bell"->{path{moveTo(4f,18f);lineTo(20f,18f);lineTo(18f,15f);lineTo(18f,9f);quadraticBezierTo(18f,5f,14f,4f);lineTo(14f,2f);lineTo(10f,2f);lineTo(10f,4f);quadraticBezierTo(6f,5f,6f,9f);lineTo(6f,15f);close()};drawArc(color,0f,180f,false,Offset(9f,18f),Size(6f,5f),style=stroke)}
@@ -323,6 +362,8 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                 "gear"->{drawCircle(color,4.4f,Offset(12f,12f),style=stroke);path{
                     for(i in 0..31){val angle=(i*2.0*Math.PI/32.0);val radius=if(i%4==0||i%4==1)11f else 8.2f;val x=12f+(kotlin.math.cos(angle)*radius).toFloat();val y=12f+(kotlin.math.sin(angle)*radius).toFloat();if(i==0)moveTo(x,y)else lineTo(x,y)};close()}}
                 "play"->drawPath(Path().apply{moveTo(8f,4f);lineTo(20f,12f);lineTo(8f,20f);close()},color)
+                "block"->{drawCircle(color,9.5f,Offset(12f,12f),style=stroke);line(5f,5f,19f,19f)}
+                "speaker"->{path{moveTo(2f,9f);lineTo(7f,9f);lineTo(12f,4f);lineTo(12f,20f);lineTo(7f,15f);lineTo(2f,15f);close()};drawArc(color,-65f,130f,false,Offset(7f,5f),Size(12f,14f),style=stroke);drawArc(color,-65f,130f,false,Offset(4f,1f),Size(18f,22f),style=stroke)}
                 "help"->{drawCircle(color,10f,Offset(12f,12f),style=stroke);path{moveTo(9f,8f);quadraticBezierTo(10f,5f,13f,6f);quadraticBezierTo(17f,8f,13f,11f);lineTo(12f,14f)};drawCircle(color,1.2f,Offset(12f,18f))}
             }
         }

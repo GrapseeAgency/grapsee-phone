@@ -658,24 +658,29 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     val currentContact=lines.firstOrNull{it.number==contactNumber}
     Scaffold(containerColor=palette.page,bottomBar={if(detailNumber==null && contactNumber==null && !showingSearch && (toolsPage.isEmpty() || toolsPage=="voicemail" && !voicemailDetail)) PhoneNavigation(tab,::goTo)}) { insets ->
         when {
-            toolsPage=="settings"->PhoneSettings(readiness,availableLines,localProfile,
-                onOpen={pushTool(it)},onMyCard={goTo(1)},onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
-            toolsPage=="recordings"->PhoneRecordings(onBack=::closeTool,onHistory=::openRecents,
-                modifier=Modifier.fillMaxSize().padding(insets).imePadding())
-            toolsPage=="forwarding"->PhoneForwardingSettings(availableLines,::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
-            toolsPage=="wifi"->PhoneWifiCallingSettings(availableLines,::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
-            toolsPage=="quick"->PhoneQuickResponses(::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
-            toolsPage=="sounds"||toolsPage=="accessibility"->PhoneAudioAccessibility(accessibility=toolsPage=="accessibility",
-                state=interaction,onChange=::changeInteraction,onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding(),
-                warning=if(!interactionReady)"Local interaction settings unavailable." else warning)
-            toolsPage=="spam-settings"->PhoneSpamSettings(onBack=::closeTool,onOpenBlocked={pushTool("blocked")},
-                onOpenManualFlags={pushTool("safety")},history=nativeCalls,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
-            toolsPage=="about"||toolsPage=="diagnostics"->PhoneAboutDiagnostics(diagnostics=toolsPage=="diagnostics",
-                readiness=readiness,lineCount=availableLines.size,onBack=::closeTool,onSettings={requestRoleInfo?.invoke()},
-                modifier=Modifier.fillMaxSize().padding(insets).imePadding(),setup={
-                    if(readiness!=null)PhoneSetupCard(readiness,roleStatus,requestRole,requestCalling,requestHistory,
-                        requestNotifications,requestFullScreen,requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp)
-                })
+            toolsPage in setOf("settings","recordings","forwarding","wifi","quick","sounds","accessibility","spam-settings","about","diagnostics")->PhoneSettingsTheme(toolsPage){
+                when {
+                    toolsPage=="settings"->PhoneSettings(readiness,availableLines,localProfile,
+                        onOpen={pushTool(it)},onMyCard={goTo(1)},onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+                    toolsPage=="recordings"->PhoneRecordings(onBack=::closeTool,onHistory=::openRecents,
+                        modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+                    toolsPage=="forwarding"->PhoneForwardingSettings(availableLines,::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
+                    toolsPage=="wifi"->PhoneWifiCallingSettings(availableLines,::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
+                    toolsPage=="quick"->PhoneQuickResponses(::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
+                    toolsPage=="sounds"||toolsPage=="accessibility"->PhoneAudioAccessibility(accessibility=toolsPage=="accessibility",
+                        state=interaction,onChange=::changeInteraction,onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding(),
+                        warning=if(!interactionReady)"Local interaction settings unavailable." else warning)
+                    toolsPage=="spam-settings"->PhoneSpamSettings(onBack=::closeTool,onOpenBlocked={pushTool("blocked")},
+                        onOpenManualFlags={pushTool("safety")},history=nativeCalls,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+                    toolsPage=="about"||toolsPage=="diagnostics"->PhoneAboutDiagnostics(diagnostics=toolsPage=="diagnostics",
+                        readiness=readiness,lineCount=availableLines.size,onBack=::closeTool,onSettings={requestRoleInfo?.invoke()},
+                        modifier=Modifier.fillMaxSize().padding(insets).imePadding(),setup={
+                            if(readiness!=null)PhoneSetupCard(readiness,roleStatus,requestRole,requestCalling,requestHistory,
+                                requestNotifications,requestFullScreen,requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp)
+                        })
+                    else->Unit
+                }
+            }
             toolsPage=="voicemail"->PhoneVoicemail(
                 lines=availableLines,history=nativeCalls,saved=lines,ready=readiness?.isDefault==true && readiness.canCall,
                 detail=voicemailDetail,onDetail={voicemailDetail=it},onBack=::closeTool,

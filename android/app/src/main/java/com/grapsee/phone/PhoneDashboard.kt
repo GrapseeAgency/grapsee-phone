@@ -51,13 +51,31 @@ internal data class PhonePalette(
     val ink: Color, val muted: Color, val accent: Color, val badge: Color,
     val badgeInk: Color, val danger: Color
 )
-@Composable internal fun phonePalette(): PhonePalette = if (isSystemInDarkTheme()) PhonePalette(
+private val LocalPhonePaletteOverride=staticCompositionLocalOf<PhonePalette?>{null}
+@Composable internal fun phonePalette(): PhonePalette = LocalPhonePaletteOverride.current ?: if (isSystemInDarkTheme()) PhonePalette(
     Color(0xFF17191D), Color(0xFF1E2025), Color(0xFF25282E), Color(0xFF40434A),
     Color(0xFFF3F4F7), Color(0xFFB1B8C4), Color(0xFF8CB0FF), Color(0xFF303B50), Color(0xFFBCD0F9), Color(0xFFFF9A99)
 ) else PhonePalette(
     Color(0xFFF6F5F0), Color(0xFFFCFBF7), Color(0xFFECE9E1), Color(0xFFDDD8CE),
     Color(0xFF171C29), Color(0xFF615C52), Color(0xFF255EE3), Color(0xFFE0E5EE), Color(0xFF4D5D77), Color(0xFFAD4843)
 )
+
+/** Measured warm-paper variations apply only to the new settings routes.
+ * Preserve the original Home/dark colors and derive all app-controlled sheets
+ * from the active surface. */
+internal fun measuredSettingsPalette(base:PhonePalette,route:String,dark:Boolean):PhonePalette =
+    if(dark)base else base.copy(
+        page=when(route){"settings"->Color(0xFFF8F7F3);"recordings"->Color(0xFFF7F6F2);else->Color(0xFFFAF8F4)},
+        card=if(route=="settings"||route=="recordings")Color(0xFFFDFBF7) else Color(0xFFFEFDF9),
+        chip=Color(0xFFF1EEE7),border=Color(0xFFDDD7CA),ink=Color(0xFF161B27),
+        muted=Color(0xFF62594E),accent=Color(0xFF265DDA)
+    )
+
+@Composable internal fun PhoneSettingsTheme(route:String,content:@Composable ()->Unit){
+    val base=phonePalette()
+    val measured=measuredSettingsPalette(base,route,isSystemInDarkTheme())
+    CompositionLocalProvider(LocalPhonePaletteOverride provides measured){PhoneTheme(content)}
+}
 
 @Composable internal fun PhoneTheme(content: @Composable () -> Unit) {
     val p = phonePalette()

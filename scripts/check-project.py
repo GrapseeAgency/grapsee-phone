@@ -81,6 +81,9 @@ assert 'ACTION_WIRELESS_SETTINGS' in network and 'ACTION_WIFI_SETTINGS' in netwo
 assert 'handleMmi(' not in network and 'sendUssdRequest(' not in network
 recordings=data('android/app/src/main/java/com/grapsee/phone/PhoneSettings.kt')
 assert 'MediaRecorder(' not in recordings and 'AudioRecord(' not in recordings
+assert 'PhoneSettingsTheme(toolsPage)' in android
+assert android.index('Scaffold(containerColor=palette.page') < android.index('PhoneSettingsTheme(toolsPage)')
+assert 'measuredSettingsPalette' in dashboard and '0xFFF8F7F3' in dashboard and '0xFFFAF8F4' in dashboard
 assert 'FavoriteStore(applicationContext)' in android and 'PhoneRole.availableLines(this@MainActivity)' in android
 assert 'Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)' in android and 'SEND_SMS' not in android
 assert 'Calls.DURATION' in history and 'timestampMillis' in history

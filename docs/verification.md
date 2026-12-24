@@ -51,3 +51,5 @@ build nor these screenshots verifies real cellular calls, carrier mailbox data, 
 physical-device fidelity.
 
 The additional eight Settings pages use a measured reference design, actual local preference and safe supported settings actions. Optional visual evidence now captures fourteen Android and seventeen iPhone native empty/capability screens if the corresponding preinstalled simulator environment supports it; screenshot capture is separate from APK delivery and never simulates a native live call.
+
+The subsequent Settings visual pass sampled original image color values and normalized the two reference sizes (672×1456 and 756×1344) to 390dp/pt. It revised header anchors, card/radio/slider/toggle geometry, row typography, direct icon paths, and honest unavailable media controls. Home and dark colors are unchanged and real local/carrier boundaries remain intact. New palette regression protects that isolation. Actual native screenshots still depend on the available runner; no pixel-level device match is asserted.

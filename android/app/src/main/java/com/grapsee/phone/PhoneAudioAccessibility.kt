@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,9 +69,9 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
         if(!accessibility) while(true){volume=currentRingVolume(context);delay(1500)}
     }
     Column(modifier.fillMaxSize().background(p.page)){
-        Row(Modifier.fillMaxWidth().heightIn(min=63.dp).padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.fillMaxWidth().heightIn(min=63.dp).padding(start=4.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically){
             AudioIconButton("back","Back",onBack)
-            Text(if(accessibility)"Accessibility" else "Sounds & Vibration",Modifier.weight(1f).padding(start=6.dp,end=3.dp),fontSize=17.sp,lineHeight=21.sp,fontWeight=FontWeight.Medium,color=p.ink)
+            Text(if(accessibility)"Accessibility" else "Sounds & Vibration",Modifier.weight(1f).padding(start=6.dp,end=3.dp),fontSize=16.5.sp,lineHeight=21.sp,fontWeight=FontWeight.Medium,color=p.ink)
             AudioIconButton(if(accessibility)"info" else "wave","About settings",{panel="info"})
             AudioIconButton("overflow","More options",{panel="menu"})
         }
@@ -81,38 +82,21 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
                 AudioCard{
                     AudioSystemRow("Phone Ringtone","Managed by Android sound settings","",::systemSound,"bell")
                     AudioDivider()
-                    AudioSystemRow("Calling Line Ringtones","Per-account tones depend on your device","",::systemSound,"bell")
+                    AudioSystemRow("Calling Line Ringtones","Availability depends on your device","",::systemSound,"bell")
                     AudioDivider()
-                    Row(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=::systemSound).heightIn(min=40.dp).padding(horizontal=15.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                        AudioGraphic("volume",p.muted,Modifier.size(18.dp))
-                        Text("Ring Volume",color=p.ink,fontWeight=FontWeight.Medium,fontSize=12.5.sp)
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                            if(volume!=null) {
-                                val v=volume!!
-                                Box(Modifier.fillMaxWidth().height(14.dp),contentAlignment=Alignment.CenterStart){
-                                    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(p.border))
-                                    Box(Modifier.fillMaxWidth(v).height(4.dp).clip(CircleShape).background(p.accent))
-                                    BoxWithConstraints(Modifier.fillMaxWidth()){
-                                        Box(Modifier.offset(x=(maxWidth-13.dp).coerceAtLeast(0.dp)*v).size(13.dp).clip(CircleShape).background(p.accent))
-                                    }
-                                }
-                                Text("Android · ${(v*100).toInt()}%",color=p.muted,fontSize=9.5.sp)
-                            }else Text("System managed",color=p.muted,fontSize=10.5.sp)
-                        }
-                        AudioGraphic("volume",p.muted,Modifier.size(18.dp))
-                    }
+                    RingVolumeRow(volume,::systemSound)
                     AudioDivider()
-                    AudioSystemRow("Vibrate on Ring","Incoming-call vibration is controlled by Android","System",::systemSound)
+                    AudioSystemRow("Vibrate on Ring","Incoming-call vibration is managed by Android","System",::systemSound)
                 }
                 AudioSection("SYSTEM & CALL AUDIO")
                 AudioCard{
                     AudioToggle("Keypad Tones","Play local dialpad tones when Android permits",state.keypadTones,{onChange(state.copy(keypadTones=it))})
                     AudioDivider()
-                    AudioSystemRow("Call Waiting Chime","Carrier and system manage second-call alerts","System",::systemSound)
+                    AudioSystemRow("Call Waiting Chime","Carrier and Android manage second-call alerts","System",::systemSound)
                     AudioDivider()
                     AudioHaptic(state.haptic,{onChange(state.copy(haptic=it))})
                     AudioDivider()
-                    AudioSystemRow("Dialpad Audio Route","Android controls audio output for local tones","System",::systemSound)
+                    AudioSystemRow("Dialpad Audio Route","Android controls the output for keypad tones","System",::systemSound)
                 }
                 AudioSection("DO NOT DISTURB & SILENCE")
                 AudioCard{
@@ -127,19 +111,19 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
             } else {
                 AudioSection("REAL-TIME TEXT & CAPTIONS",first=true)
                 AudioCard{
-                    AudioSystemRow("Live Call Captions","System caption support varies by device; Grapsee does not record calls","System",::systemAccess)
+                    AudioSystemRow("Live Call Captions","System caption support varies by device; no call recording","System",::systemAccess)
                     AudioDivider()
-                    AudioSystemRow("TTY/RTT Mode","Real-time text depends on Android and carrier support","System",::systemAccess)
+                    AudioSystemRow("TTY/RTT Mode","Real-time text depends on device and carrier","System",::systemAccess)
                     AudioDivider()
                     AudioSystemRow("Real-Time Transcription Language","Grapsee has no call transcription service","Unavailable",null)
                 }
                 AudioSection("AUDIO & HEARING")
                 AudioCard{
-                    AudioSystemRow("Hearing Aid Compatibility","Review hearing accessibility in Android settings","System",::systemAccess)
+                    AudioSystemRow("Hearing Aid Compatibility","Review hearing options in Android settings","System",::systemAccess)
                     AudioDivider()
-                    AudioSystemRow("Mono Audio for Calls","Audio accessibility is managed by Android","System",::systemAccess)
+                    AudioSystemRow("Mono Audio for Calls","Android manages audio accessibility","System",::systemAccess)
                     AudioDivider()
-                    AudioSystemRow("Enhance Voice Clarity","Grapsee does not process or alter call audio","Unavailable",null)
+                    AudioSystemRow("Enhance Voice Clarity","No call-audio processing in Grapsee","Unavailable",null)
                 }
                 AudioSection("VISUAL & INTERACTION")
                 AudioCard{
@@ -161,7 +145,7 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
         },confirmButton={TextButton(onClick={panel=""}){Text("Close")}})
 }
 @Composable private fun AudioSection(title:String,first:Boolean=false){
-    Text(title,Modifier.padding(start=15.dp,top=if(first)0.dp else 16.dp,bottom=7.dp),fontSize=10.5.sp,lineHeight=14.sp,color=phonePalette().muted,fontWeight=FontWeight.Medium)
+    Text(title,Modifier.padding(start=15.dp,top=if(first)0.dp else 15.dp,bottom=7.dp),fontSize=10.5.sp,lineHeight=13.5.sp,color=phonePalette().muted,fontWeight=FontWeight.Medium)
 }
 @Composable private fun AudioCard(content:@Composable ColumnScope.()->Unit){
     val p=phonePalette();val shape=RoundedCornerShape(12.dp)
@@ -170,60 +154,107 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
 @Composable private fun AudioDivider(){HorizontalDivider(color=phonePalette().border,thickness=0.55.dp)}
 @Composable private fun AudioLabels(title:String,detail:String,modifier:Modifier){
     val p=phonePalette()
-    Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)){
-        Text(title,color=p.ink,fontSize=12.5.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
-        Text(detail,color=p.muted,fontSize=10.8.sp,lineHeight=14.sp)
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(1.5.dp)){
+        Text(title,color=p.ink,fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
+        Text(detail,color=p.muted,fontSize=10.5.sp,lineHeight=13.5.sp)
     }
 }
 @Composable private fun AudioToggle(title:String,detail:String,checked:Boolean,onChange:(Boolean)->Unit){
     val p=phonePalette()
-    Row(Modifier.fillMaxWidth().toggleable(value=checked,onValueChange=onChange,role=Role.Switch).heightIn(min=44.dp).padding(horizontal=15.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+    Row(Modifier.fillMaxWidth().toggleable(value=checked,onValueChange=onChange,role=Role.Switch).heightIn(min=43.5.dp).padding(horizontal=15.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         AudioLabels(title,detail,Modifier.weight(1f))
-        Box(Modifier.size(width=36.dp,height=22.dp).clip(CircleShape).background(if(checked)p.accent else p.chip).border(0.65.dp,if(checked)p.accent else p.border,CircleShape).padding(2.dp)){
-            Box(Modifier.align(if(checked)Alignment.CenterEnd else Alignment.CenterStart).size(18.dp).clip(CircleShape).background(if(checked)Color.White else p.muted))
+        Box(Modifier.size(width=35.dp,height=21.dp).clip(CircleShape).background(if(checked)p.accent else p.chip).border(0.65.dp,if(checked)p.accent else p.border,CircleShape).padding(2.dp)){
+            Box(Modifier.align(if(checked)Alignment.CenterEnd else Alignment.CenterStart).size(17.dp).clip(CircleShape).background(if(checked)Color.White else p.card).border(if(checked)0.dp else 0.6.dp,if(checked)Color.Transparent else p.border,CircleShape))
         }
     }
 }
 @Composable private fun AudioSystemRow(title:String,detail:String,value:String,onClick:(()->Unit)?,icon:String?=null){
     val p=phonePalette()
-    Row(Modifier.fillMaxWidth().clickable(enabled=onClick!=null,role=Role.Button){onClick?.invoke()}.heightIn(min=44.dp).padding(horizontal=15.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+    Row(Modifier.fillMaxWidth().clickable(enabled=onClick!=null,role=Role.Button){onClick?.invoke()}.heightIn(min=43.5.dp).padding(horizontal=15.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         if(icon!=null) AudioGraphic(icon,p.muted,Modifier.size(21.dp))
         AudioLabels(title,detail,Modifier.weight(1f))
-        if(value.isNotBlank())Text(value,color=p.muted,fontSize=10.5.sp,lineHeight=14.sp,modifier=Modifier.widthIn(max=95.dp))
-        if(onClick!=null) AudioGraphic("right",p.muted,Modifier.size(13.dp))
+        if(value.isNotBlank()) Box(Modifier.widthIn(max=85.dp).clip(RoundedCornerShape(5.dp)).background(p.chip).padding(horizontal=5.dp,vertical=3.dp)){
+            Text(value,color=p.muted,fontSize=10.sp,lineHeight=12.5.sp)
+        }
+        if(onClick!=null) AudioGraphic("right",p.muted.copy(alpha=0.65f),Modifier.size(13.dp))
     }
 }
 @Composable private fun AudioHaptic(selected:PhoneHaptic,onChange:(PhoneHaptic)->Unit){
     val p=phonePalette()
-    Column(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+    Column(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=15.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
         BoxWithConstraints(Modifier.fillMaxWidth()){
-            val compact=maxWidth<315.dp
+            val compact=maxWidth<310.dp || LocalDensity.current.fontScale>1.15f
             if(compact){
                 Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
-                    Text("Haptic Feedback Strength",color=p.ink,fontSize=12.5.sp,fontWeight=FontWeight.Medium)
+                    Text("Haptic Feedback Strength",color=p.ink,fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
                     AudioHapticOptions(selected,onChange)
                 }
             } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Haptic Feedback Strength",Modifier.weight(1f),color=p.ink,fontSize=12.5.sp,fontWeight=FontWeight.Medium)
+                Text("Haptic Feedback Strength",Modifier.weight(1f),color=p.ink,fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
                 AudioHapticOptions(selected,onChange)
             }
         }
-        Text("Keypad feedback follows Android haptic settings",color=p.muted,fontSize=10.8.sp,lineHeight=14.sp)
+        Text("Keypad feedback follows Android haptic settings",color=p.muted,fontSize=10.5.sp,lineHeight=13.5.sp)
     }
 }
 @Composable private fun AudioHapticOptions(selected:PhoneHaptic,onChange:(PhoneHaptic)->Unit){
     val p=phonePalette()
-    Row(Modifier.clip(CircleShape).background(p.page).border(0.65.dp,p.border,CircleShape)){
-        listOf(PhoneHaptic.OFF to "Off",PhoneHaptic.SOFT to "Soft Tactile",PhoneHaptic.CRISP to "Crisp").forEach{(value,label)->
-            Text(label,color=if(selected==value)Color.White else p.muted,fontSize=10.sp,
-                modifier=Modifier.clip(CircleShape).background(if(selected==value)p.accent else Color.Transparent)
-                    .selectable(selected=selected==value,role=Role.RadioButton){onChange(value)}.padding(horizontal=9.dp,vertical=5.dp))
+    val choices=listOf(PhoneHaptic.OFF to "Off",PhoneHaptic.SOFT to "Soft Tactile",PhoneHaptic.CRISP to "Crisp")
+    if(LocalDensity.current.fontScale>1.5f){
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            choices.forEach{(value,label)->
+                Text(label,color=if(selected==value)Color.White else p.muted,fontSize=10.sp,lineHeight=13.sp,
+                    modifier=Modifier.clip(CircleShape).background(if(selected==value)p.accent else p.page).border(0.65.dp,p.border,CircleShape)
+                        .selectable(selected=selected==value,role=Role.RadioButton){onChange(value)}.padding(horizontal=9.dp,vertical=5.dp))
+            }
         }
+    }else Row(Modifier.clip(CircleShape).background(p.page).border(0.65.dp,p.border,CircleShape)){
+        choices.forEach{(value,label)->
+            Text(label,color=if(selected==value)Color.White else p.muted,fontSize=10.sp,lineHeight=13.sp,
+                modifier=Modifier.heightIn(min=22.dp).clip(CircleShape).background(if(selected==value)p.accent else Color.Transparent)
+                    .selectable(selected=selected==value,role=Role.RadioButton){onChange(value)}.padding(horizontal=8.dp,vertical=4.dp))
+        }
+    }
+}
+@Composable private fun RingVolumeRow(volume:Float?,onClick:()->Unit){
+    val p=phonePalette()
+    BoxWithConstraints(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onClick)
+        .semantics{contentDescription="Ring Volume. "+(volume?.let{"Android volume "+(it*100).toInt()+" percent"}?:"Volume unavailable")+". Open Android sound settings."}
+        .heightIn(min=39.dp).padding(horizontal=15.dp,vertical=6.dp)){
+        val compact=maxWidth<250.dp || LocalDensity.current.fontScale>1.25f
+        if(compact){
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                Text("Ring Volume",color=p.ink,fontWeight=FontWeight.Medium,fontSize=12.sp,lineHeight=15.sp)
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    AudioGraphic("volume",p.muted,Modifier.size(18.dp))
+                    Box(Modifier.weight(1f)){if(volume!=null)RingLevel(volume) else Text("System managed",color=p.muted,fontSize=10.5.sp,lineHeight=13.sp)}
+                    AudioGraphic("volume",p.muted,Modifier.size(18.dp))
+                }
+            }
+        }else Row(Modifier.fillMaxWidth().align(Alignment.Center),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            AudioGraphic("volume",p.muted,Modifier.size(18.dp))
+            Text("Ring Volume",color=p.ink,fontWeight=FontWeight.Medium,fontSize=12.sp,lineHeight=15.sp)
+            Box(Modifier.weight(1f),contentAlignment=Alignment.Center){if(volume!=null)RingLevel(volume) else Text("System managed",color=p.muted,fontSize=10.5.sp,lineHeight=13.sp)}
+            AudioGraphic("volume",p.muted,Modifier.size(18.dp))
+        }
+    }
+}
+@Composable private fun RingLevel(value:Float){
+    val p=phonePalette()
+    Canvas(Modifier.fillMaxWidth().height(17.dp)){
+        val radius=7.dp.toPx().coerceAtMost(size.width/2f)
+        val center=size.height/2
+        val start=radius
+        val end=(size.width-radius).coerceAtLeast(start)
+        val thumb=start+(end-start)*value.coerceIn(0f,1f)
+        drawLine(p.border,Offset(start,center),Offset(end,center),strokeWidth=3.5.dp.toPx(),cap=StrokeCap.Round)
+        drawLine(p.accent,Offset(start,center),Offset(thumb,center),strokeWidth=3.5.dp.toPx(),cap=StrokeCap.Round)
+        drawCircle(p.accent,radius,Offset(thumb,center))
     }
 }
 @Composable private fun AudioFoot(detail:String){
     val p=phonePalette()
-    Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=10.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=9.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         PhoneGlyph("check",p.muted,Modifier.size(13.dp))
         Text(detail,color=p.muted,fontSize=10.5.sp,lineHeight=14.sp,modifier=Modifier.weight(1f))
     }
@@ -239,7 +270,7 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
             fun line(a:Offset,b:Offset,width:Float=1.8f)=drawLine(color,a,b,width,StrokeCap.Round)
             when(name){
                 "right"->{line(Offset(9f,5f),Offset(15f,12f));line(Offset(15f,12f),Offset(9f,19f))}
-                "wave"->listOf(5f to 6f,9f to 12f,13f to 18f,17f to 12f,21f to 6f).forEach{(x,h)->line(Offset(x,12f-h/2),Offset(x,12f+h/2))}
+                "wave"->listOf(3.5f to 6f,7f to 13f,10.5f to 20f,14f to 16f,17.5f to 11f,21f to 5f).forEach{(x,h)->line(Offset(x,12f-h/2),Offset(x,12f+h/2))}
                 "volume"->{
                     val path=Path().apply{moveTo(3f,9f);lineTo(7f,9f);lineTo(12f,4f);lineTo(12f,20f);lineTo(7f,15f);lineTo(3f,15f);close()}
                     drawPath(path,color,style=Stroke(1.8f))
