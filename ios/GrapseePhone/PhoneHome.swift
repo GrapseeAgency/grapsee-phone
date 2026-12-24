@@ -33,6 +33,16 @@ struct PhoneHome: View {
     @State private var editMeta = ContactMeta()
     @State private var emailRecipient: String?
     @State private var contactMenu = false
+    @State private var toolPath: [PhoneToolPage] = []
+    @State private var mailboxFilter = "All Voicemails"
+    @State private var warningQuery = ""
+    @State private var warningNumber = ""
+    @State private var warningLabel = ""
+    @State private var warningEditor = false
+    @State private var mailboxEditor = false
+    @State private var mailboxDraft = ""
+    @State private var localWarnings: [String:String] = [:]
+    @State private var mailboxNumber = ""
     @State private var recentMenu = false
     @State private var contactData = ""
     @State private var myCardData = ""
@@ -40,6 +50,8 @@ struct PhoneHome: View {
     private struct LocalDetails: Codable {
         var contacts: String
         var profile: String
+        var warnings: [String:String]? = nil
+        var mailbox: String? = nil
     }
     private struct BirthdayDraft: Identifiable {
         let id = UUID()
@@ -93,7 +105,9 @@ struct PhoneHome: View {
     var body: some View {
         VStack(spacing: 0) {
             Group {
-            if let detail = selectedDetail {
+            if let tool = toolPath.last {
+                phoneToolPage(tool)
+            } else if let detail = selectedDetail {
                 if detailHistory { history(detail) } else { contactDetail(detail) }
             } else if tab == 4 {
                 recentPage
@@ -107,6 +121,8 @@ struct PhoneHome: View {
                     openSaved: { tab = 1 },
                     openFavorites: { tab = 3 },
                     openRecent: { tab = 4 },
+                    openTools: { toolPath = [.tools] },
+                    openMailbox: { toolPath = [.voicemail] },
                     openSearch: { openPhoneSearch(from: 2) },
                     openDetail: { selectedDetail = $0; detailHistory = false },
                     useNumber: { n in number = n; draftFeedback = nil; tab = 0 })
@@ -117,7 +133,7 @@ struct PhoneHome: View {
             }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !editingNumber && selectedDetail == nil && tab != 5 {
+            if !editingNumber && selectedDetail == nil && tab != 5 && (toolPath.isEmpty || toolPath.last == .voicemail) {
                 HStack(spacing: 0) {
                     homeTab("Home", "house.fill", 2)
                     homeTab("Contacts", "person.2.fill", 1)
@@ -142,6 +158,14 @@ struct PhoneHome: View {
                     if !details.profile.isEmpty { _ = try JSONDecoder().decode(MyCard.self, from: Data(details.profile.utf8)) }
                     contactData = details.contacts
                     myCardData = details.profile
+                    if let warnings = details.warnings {
+                        guard warnings.count <= 100, warnings.allSatisfy({ DialRules.normalized($0.key) == $0.key && !$0.value.isEmpty && $0.value.count <= 120 }) else { throw LineStore.Fault.malformed }
+                        localWarnings = warnings
+                    }
+                    if let mailbox = details.mailbox {
+                        guard mailbox.isEmpty || DialRules.normalized(mailbox) == mailbox else { throw LineStore.Fault.malformed }
+                        mailboxNumber = mailbox
+                    }
                     let numbers = Set(lines.map(\.number))
                     contactData = encode(contactMeta.filter { numbers.contains($0.key) })
                 }
@@ -159,7 +183,7 @@ struct PhoneHome: View {
             }
             Button("Cancel", role: .cancel) { messageRecipient = nil }
         } message: { _ in Text("The system composer opens. Nothing is sent automatically.") }
-        .accessibilityHidden(addingFavorite || assigning != nil || editingNote || contactEditing || myCardEditing || contactMenu || recentMenu)
+        .accessibilityHidden(addingFavorite || assigning != nil || editingNote || contactEditing || myCardEditing || contactMenu || recentMenu || warningEditor || mailboxEditor)
         .overlay {
             if addingFavorite { selectionSheet }
             else if let key = assigning { assignmentSheet(key) }
@@ -168,6 +192,8 @@ struct PhoneHome: View {
             else if myCardEditing { myCardEditor }
             else if contactMenu { contactOptions }
             else if recentMenu { recentOptions }
+            else if warningEditor { numberWarningSheet }
+            else if mailboxEditor { mailboxNumberSheet }
         }
         .confirmationDialog("Open email composer?", isPresented: Binding(get: { emailRecipient != nil }, set: { if !$0 { emailRecipient = nil } }), titleVisibility: .visible, presenting: emailRecipient) { recipient in
             Button("Open Mail") {
@@ -187,7 +213,10 @@ struct PhoneHome: View {
             Button("Cancel",role:.cancel) {
                 reportDraftFeedback("Handoff canceled. Your number is still on the keypad.")
             }
-        } message: { Text("Grapsee Phone does not place calls. Your device handles the next step.") }
+        } message: {
+            Text(localWarnings[chosen].map { "Your local warning: " + $0 + ". This number is not blocked by the system. Grapsee Phone does not place calls; your device handles the next step." }
+                ?? "Grapsee Phone does not place calls. Your device handles the next step.")
+        }
         .alert("Remove saved number?",isPresented:$confirmRemove) {
             Button("Remove",role:.destructive) { persist(lines.filter { $0.number != chosen }) }
             Button("Cancel",role:.cancel) {}
@@ -221,6 +250,7 @@ struct PhoneHome: View {
         Button {
             editingNumber = false
             selectedDetail = nil
+            toolPath = []
             tab = index
         } label: {
             VStack(spacing: 6) {
@@ -290,7 +320,7 @@ struct PhoneHome: View {
         } else if let n = assignments[key], lines.contains(where: { $0.number == n }) {
             prepare(n)
         } else if key == "1" {
-            lineInfo = true
+            toolPath.append(.voicemail)
         } else if ["2","3","4","5","6","7","8","9"].contains(key), canSave {
             assigning = key
         }
@@ -305,7 +335,7 @@ struct PhoneHome: View {
                     .font(.largeTitle.monospacedDigit()).multilineTextAlignment(.center)
                     .foregroundStyle(palette.ink).accessibilityLabel("Phone number")
                     .padding(.top, 20)
-                Button { lineInfo = true } label: {
+                Button { toolPath.append(.sim) } label: {
                     Label("System calling line", systemImage: "chevron.down")
                         .font(.footnote.weight(.medium)).padding(8).background(palette.inset, in: RoundedRectangle(cornerRadius: 7))
                 }.buttonStyle(.plain).foregroundStyle(palette.muted)
@@ -493,7 +523,7 @@ struct PhoneHome: View {
         }.background(palette.background)
     }
     private func storeDetails(contacts: String, profile: String) throws {
-        let data = try JSONEncoder().encode(LocalDetails(contacts: contacts, profile: profile))
+        let data = try JSONEncoder().encode(LocalDetails(contacts: contacts, profile: profile, warnings: localWarnings, mailbox: mailboxNumber))
         try LineStore.writeLocalDetails(data)
         contactData = contacts
         myCardData = profile
@@ -861,10 +891,10 @@ struct PhoneHome: View {
                 }.card(palette)
                 sectionLabel("PREFERENCES & ROUTING")
                 VStack(spacing: 0) {
-                    detailRow("Preferred SIM Line", value: "System controlled")
+                    detailRow("Preferred SIM Line", value: "System controlled", icon: "simcard") { toolPath.append(.sim) }
                     rowDivider(); detailRow("Custom Ringtone", value: "System controlled")
                     rowDivider(); detailRow("Route Directly to Voicemail", value: "Unavailable")
-                    rowDivider(); detailRow("Block this Caller", value: "Use system Phone settings")
+                    rowDivider(); detailRow("Block this Caller", value: "Use system Phone settings", icon: "nosign") { openTool(.blocked); beginWarning(line.number) }
                 }.card(palette)
                 HStack {
                     ShareLink(item: ([line.name, line.number, info.alternate, info.email].filter { !$0.isEmpty }).joined(separator: "\n")) {
@@ -956,6 +986,7 @@ struct PhoneHome: View {
         tactileSheet(title: "Recent Calls", subtitle: "System call history access is unavailable.", close: { recentMenu = false }) {
             sheetOption("Contact search", detail: "Find locally saved numbers", icon: "magnifyingglass") { recentMenu = false; openPhoneSearch(from: 4) }
             sheetOption("Open keypad", detail: "Prepare a phone number", icon: "circle.grid.3x3.fill") { recentMenu = false; tab = 0 }
+            sheetOption("Phone tools", detail: "Calling, voicemail, SIM and privacy", icon: "phone.circle") { recentMenu = false; toolPath = [.tools] }
         }
     }
     private func moveFavorite(_ number: String, _ offset: Int) {
@@ -964,6 +995,336 @@ struct PhoneHome: View {
         guard let i = array.firstIndex(of: number), array.indices.contains(i + offset) else { return }
         array.swapAt(i, i + offset)
         favoriteData = encode(array)
+    }
+    private enum PhoneToolPage: String, CaseIterable {
+        case tools = "Phone tools"
+        case incoming = "Incoming Call"
+        case outgoing = "Outgoing Call"
+        case active = "Active Call"
+        case conference = "Conference Call"
+        case voicemail = "Voicemail"
+        case voicemailDetail = "Voicemail Detail"
+        case sim = "SIM & Calling Line"
+        case blocked = "Blocked Numbers"
+        case spam = "Caller ID & Spam"
+    }
+    private func popTool() {
+        if !toolPath.isEmpty { toolPath.removeLast() }
+    }
+    private func openTool(_ page: PhoneToolPage) {
+        if page == .blocked || page == .spam { warningQuery = "" }
+        toolPath.append(page)
+    }
+    private func toolHeader(_ title: String, add: (() -> Void)? = nil) -> some View {
+        HStack(spacing: 0) {
+            pageHeader(title, back: popTool)
+            if let add = add {
+                Button(action: add) {
+                    Image(systemName: "plus").font(.title2).frame(width: 44, height: 44)
+                }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("Add local warning")
+            }
+        }
+    }
+    private func statusCard(_ title: String, _ detail: String, icon: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).font(.title2).foregroundStyle(palette.muted)
+                .frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.body.weight(.semibold)).foregroundStyle(palette.ink)
+                Text(detail).font(.subheadline).foregroundStyle(palette.muted)
+            }
+            Spacer(minLength: 0)
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).card(palette)
+    }
+    private func unavailableRow(_ title: String, description: String, icon: String? = nil) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            if let icon = icon { Image(systemName: icon).font(.body).foregroundStyle(palette.muted).frame(width: 26) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(palette.ink)
+                Text(description).font(.caption).foregroundStyle(palette.muted)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "info.circle").font(.caption).foregroundStyle(palette.muted).accessibilityHidden(true)
+        }.padding(.horizontal, 14).padding(.vertical, 11)
+            .accessibilityElement(children: .combine)
+    }
+    private func callControlGuide(_ items: [(String,String)]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 16)], spacing: 18) {
+            ForEach(items.indices, id: \.self) { i in
+                VStack(spacing: 7) {
+                    Image(systemName: items[i].1).font(.system(size: 21, weight: .medium))
+                        .foregroundStyle(palette.muted).frame(width: 56, height: 56)
+                        .background(palette.surface, in: Circle())
+                        .overlay { Circle().strokeBorder(palette.border, lineWidth: 0.65) }
+                    Text(items[i].0).font(.subheadline.weight(.medium)).foregroundStyle(palette.ink)
+                        .multilineTextAlignment(.center)
+                    Text("Phone app").font(.caption2).foregroundStyle(palette.muted)
+                }.accessibilityElement(children: .combine)
+            }
+        }
+    }
+    private func callStatePage(_ page: PhoneToolPage) -> some View {
+        let icon: String = page == .incoming ? "phone.arrow.down.left" : page == .conference ? "person.3.fill" : page == .outgoing ? "phone.arrow.up.right" : "phone.fill"
+        return VStack(spacing: 20) {
+            Text("SYSTEM PHONE • GUIDE ONLY").font(.caption.weight(.medium)).foregroundStyle(palette.muted)
+            ZStack {
+                ForEach(0..<5) { index in
+                    Circle().strokeBorder(palette.border.opacity(0.70 - Double(index) * 0.10), lineWidth: 1)
+                        .frame(width: CGFloat(114 + index * 28), height: CGFloat(114 + index * 28))
+                }
+                Image(systemName: icon).font(.system(size: 42, weight: .medium))
+                    .foregroundStyle(palette.muted).frame(width: 94, height: 94)
+                    .background(palette.surface, in: Circle())
+                    .overlay { Circle().strokeBorder(palette.border, lineWidth: 1) }
+            }.frame(maxWidth: .infinity, minHeight: 230).accessibilityHidden(true)
+            Text(page.rawValue).font(.largeTitle.weight(.semibold)).foregroundStyle(palette.ink)
+                .multilineTextAlignment(.center)
+            if page == .incoming {
+                Text("Incoming calls are handled by iPhone").font(.headline).foregroundStyle(palette.ink)
+                Text("This app cannot see the caller, answer or decline a cellular call. Use the incoming call screen provided by iOS.").font(.subheadline).foregroundStyle(palette.muted).multilineTextAlignment(.center)
+                callControlGuide([("Decline", "phone.down.fill"), ("Message reply", "message"), ("Accept", "phone.fill")])
+            } else if page == .outgoing {
+                Text("Prepare a number for Phone").font(.headline).foregroundStyle(palette.ink)
+                Text("Review a number before opening the system calling flow. This app cannot tell whether it connects.").font(.subheadline).foregroundStyle(palette.muted).multilineTextAlignment(.center)
+                Button { toolPath = []; selectedDetail = nil; tab = 0 } label: {
+                    Label("Open keypad", systemImage: "circle.grid.3x3.fill").font(.body.weight(.semibold))
+                        .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 48)
+                        .background(palette.buttonBlue, in: Capsule())
+                }.buttonStyle(.plain)
+            } else if page == .active {
+                Text("Active call status unavailable").font(.headline).foregroundStyle(palette.ink)
+                Text("The system Phone call screen manages audio, mute, DTMF, hold and ending calls. Grapsee Phone does not monitor or record cellular calls.").font(.subheadline).foregroundStyle(palette.muted).multilineTextAlignment(.center)
+                callControlGuide([("Speaker", "speaker.wave.2"), ("Keypad", "circle.grid.3x3.fill"), ("Mute", "mic.slash"), ("Hold", "pause.fill"), ("Add call", "plus"), ("End call", "phone.down.fill")])
+            } else {
+                Text("Conference status unavailable").font(.headline).foregroundStyle(palette.ink)
+                Text("Conference calling depends on your carrier and iPhone. Use Add Call and Merge Calls in Phone if supported. Grapsee Phone cannot inspect participants or control a conference.").font(.subheadline).foregroundStyle(palette.muted).multilineTextAlignment(.center)
+                VStack(spacing: 0) {
+                    unavailableRow("Participants", description: "Not visible to this app", icon: "person.3")
+                    rowDivider()
+                    unavailableRow("Add caller / Split call", description: "Managed by iPhone, where supported", icon: "arrow.triangle.branch")
+                }.card(palette)
+                callControlGuide([("Speaker", "speaker.wave.2"), ("Keypad", "circle.grid.3x3.fill"), ("Mute", "mic.slash"), ("Hold", "pause.fill"), ("Add call", "plus"), ("End calls", "phone.down.fill")])
+            }
+            if page != .outgoing {
+                actionPill("Calling line information", "simcard") { openTool(.sim) }
+            }
+            Text("No live call state, duration, security or carrier information is verified here.")
+                .font(.caption).foregroundStyle(palette.muted).multilineTextAlignment(.center).padding(8)
+        }.padding(.top, 12)
+    }
+    private var voiceMailboxPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Carrier messages are not accessible").font(.subheadline).foregroundStyle(palette.muted)
+            chipStrip(["Unread", "Saved", "All Voicemails", "Transcripts", "Blocked/Spam"], selected: mailboxFilter) { mailboxFilter = $0 }
+            statusCard("Carrier Voicemail Status", "Unknown. Use the system Phone app to check availability, messages and greetings.", icon: "recordingtape")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Carrier access number").font(.body.weight(.medium)).foregroundStyle(palette.ink)
+                Text(mailboxNumber.isEmpty ? "Enter a standard dialable number supplied by your carrier. No number is configured." : mailboxNumber)
+                    .font(.subheadline).foregroundStyle(palette.muted)
+                HStack {
+                    actionPill(mailboxNumber.isEmpty ? "Add access number" : "Edit number", "pencil") { mailboxDraft = mailboxNumber; mailboxEditor = true }
+                    if !mailboxNumber.isEmpty {
+                        actionPill("Review call", "phone.fill") { prepare(mailboxNumber) }
+                    }
+                }
+            }.padding(14).frame(maxWidth: .infinity, alignment: .leading).card(palette)
+            sectionLabel(mailboxFilter.uppercased())
+            VStack(alignment: .leading, spacing: 8) {
+                Text("System voicemail unavailable").font(.body.weight(.medium)).foregroundStyle(palette.ink)
+                Text("No carrier messages, counts or transcripts are imported. This is not an empty carrier mailbox.").font(.subheadline).foregroundStyle(palette.muted)
+                actionPill("Voicemail detail availability", "info.circle") { openTool(.voicemailDetail) }
+            }.padding(14).frame(maxWidth: .infinity, alignment: .leading).card(palette)
+        }
+    }
+    private var voiceDetailPage: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            statusCard("No accessible voicemail record", "Open your carrier's voicemail in the system Phone app. Caller details and timestamps are not available here.", icon: "recordingtape")
+            VStack(alignment: .leading, spacing: 10) {
+                sectionLabel("VOICEMAIL AUDIO")
+                unavailableRow("Playback unavailable", description: "No carrier recording is available to play, save or share.", icon: "waveform")
+                rowDivider()
+                unavailableRow("Audio controls", description: "Use the system Phone interface for actual message playback.", icon: "speaker.wave.2")
+            }.padding(13).card(palette)
+            VStack(alignment: .leading, spacing: 10) {
+                sectionLabel("TRANSCRIPT")
+                Text("No transcript available").font(.body.weight(.medium)).foregroundStyle(palette.ink)
+                Text("This app cannot read or transcribe carrier voicemail. No text has been generated.").font(.subheadline).foregroundStyle(palette.muted)
+            }.padding(14).frame(maxWidth: .infinity, alignment: .leading).card(palette)
+            VStack(alignment: .leading, spacing: 10) {
+                sectionLabel("CALENDAR INTEGRATION")
+                Text("No event can be extracted without accessible message content.").font(.subheadline).foregroundStyle(palette.muted)
+            }.padding(14).frame(maxWidth: .infinity, alignment: .leading).card(palette)
+            if !mailboxNumber.isEmpty { actionPill("Review carrier access call", "phone.fill") { prepare(mailboxNumber) } }
+        }
+    }
+    private var simPage: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionLabel("DETECTED CARDS & LINES")
+            statusCard("System line information unavailable", "Grapsee Phone does not read SIM, eSIM, carrier, line number, or signal information.", icon: "simcard")
+            sectionLabel("DEFAULT CALLING LINE")
+            VStack(spacing: 0) {
+                unavailableRow("Default voice line", description: "Managed in iPhone Settings > Cellular or Mobile Service, when supported.", icon: "simcard")
+                rowDivider()
+                unavailableRow("Choose a calling line", description: "The system Phone interface chooses the actual line. No app-level preference is applied.", icon: "phone")
+            }.card(palette)
+            sectionLabel("SMART ROUTING RULES")
+            VStack(spacing: 0) {
+                unavailableRow("Remember SIM per contact", description: "System Phone only")
+                rowDivider(); unavailableRow("Work contacts rule", description: "Unavailable to this app")
+                rowDivider(); unavailableRow("International roaming line", description: "Carrier and iPhone settings")
+            }.card(palette)
+            sectionLabel("CONTACT EXCEPTIONS")
+            statusCard("No routing overrides", "App-owned contacts are separate from system contacts. Use system Phone for actual per-contact line settings.", icon: "person.crop.circle")
+            actionPill("Prepare phone number", "circle.grid.3x3.fill") { toolPath = []; selectedDetail = nil; tab = 0 }
+        }
+    }
+    private func beginWarning(_ number: String = "") {
+        guard canSave else { notice = "Local storage is unavailable."; return }
+        warningNumber = number; warningLabel = localWarnings[number] ?? ""; warningEditor = true
+    }
+    private func writeCallingTools(warnings: [String:String], mailbox: String) {
+        guard canSave else { return }
+        do {
+            let data = try JSONEncoder().encode(LocalDetails(contacts: contactData, profile: myCardData, warnings: warnings, mailbox: mailbox))
+            try LineStore.writeLocalDetails(data)
+            localWarnings = warnings
+            mailboxNumber = mailbox
+        } catch { notice = "Could not save local calling preferences. The previous values were preserved." }
+    }
+    private var visibleWarnings: [String] {
+        localWarnings.keys.sorted().filter { number in
+            warningQuery.isEmpty || number.localizedCaseInsensitiveContains(warningQuery) ||
+            (localWarnings[number]?.localizedCaseInsensitiveContains(warningQuery) ?? false)
+        }
+    }
+    private func warningRows() -> some View {
+        VStack(spacing: 0) {
+            if visibleWarnings.isEmpty {
+                Text(localWarnings.isEmpty ? "No user-added warnings" : "No matching warnings")
+                    .font(.subheadline).foregroundStyle(palette.muted).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(visibleWarnings, id: \.self) { number in
+                HStack(spacing: 9) {
+                    Image(systemName: "exclamationmark.circle").foregroundStyle(palette.muted)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(number).font(.body.weight(.medium)).foregroundStyle(palette.ink)
+                        Text(localWarnings[number] ?? "").font(.caption).foregroundStyle(palette.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Button("Remove") {
+                        var updated = localWarnings; updated.removeValue(forKey: number)
+                        writeCallingTools(warnings: updated, mailbox: mailboxNumber)
+                    }.font(.caption.weight(.medium)).foregroundStyle(palette.muted)
+                        .padding(8).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(palette.border, lineWidth: 0.65) }
+                        .buttonStyle(.plain).disabled(!canSave)
+                }.padding(12)
+                if number != visibleWarnings.last { rowDivider() }
+            }
+        }.card(palette)
+    }
+    private var blockedPage: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(spacing: 10) {
+                Button { beginWarning() } label: {
+                    Label("Add local warning", systemImage: "plus").font(.body.weight(.semibold)).foregroundStyle(palette.blue)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .overlay { Capsule().strokeBorder(palette.blue, lineWidth: 0.85) }
+                }.buttonStyle(.plain)
+                Text("This warns before a call you prepare; it does not block incoming or outgoing calls.").font(.caption).foregroundStyle(palette.muted).multilineTextAlignment(.center)
+                rowDivider()
+                HStack {
+                    Image(systemName: "magnifyingglass")
+                    TextField("Search local warnings...", text: $warningQuery)
+                        .foregroundStyle(palette.ink)
+                }.font(.subheadline).foregroundStyle(palette.muted).padding(10).background(palette.inset, in: RoundedRectangle(cornerRadius: 9))
+            }.padding(14).card(palette)
+            sectionLabel("GLOBAL BLOCKING RULES")
+            VStack(spacing: 0) {
+                unavailableRow("Block unknown callers", description: "Managed by iPhone")
+                rowDivider(); unavailableRow("Block identified spam & fraud", description: "System Phone and carrier capabilities")
+                rowDivider(); unavailableRow("Block private / hidden numbers", description: "No system blocking access in this app")
+            }.card(palette)
+            sectionLabel("LOCAL OUTGOING WARNINGS (\(localWarnings.count))")
+            warningRows()
+            statusCard("Actual blocked numbers", "Grapsee Phone cannot read or change the system's blocked contacts. Use the system Phone contact information or Settings > Blocked Contacts, as shown on your iOS version.", icon: "nosign")
+        }
+    }
+    private var spamPage: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            statusCard("System spam protection status unknown", "No caller-identification service, database or system call-screening entitlement is configured in this app.", icon: "checkmark.shield")
+            sectionLabel("CALLER IDENTIFICATION")
+            VStack(spacing: 0) {
+                unavailableRow("See Caller & Spam ID", description: "The system Phone app controls identification")
+                rowDivider(); unavailableRow("Verified business badges", description: "No verified directory configured")
+                rowDivider(); unavailableRow("Grapsee Directory Match", description: "Not connected")
+            }.card(palette)
+            sectionLabel("SPAM FILTERING ACTIONS")
+            VStack(spacing: 0) {
+                unavailableRow("Flag suspected incoming spam", description: "No incoming call metadata access")
+                rowDivider(); unavailableRow("Silently decline suspected spam", description: "Managed by iPhone and carrier")
+                rowDivider(); unavailableRow("Filter spam messages", description: "No SMS data access or filtering entitlement")
+            }.card(palette)
+            sectionLabel("YOUR LOCAL WARNINGS")
+            warningRows()
+            actionPill("Add a personal number warning", "exclamationmark.triangle") { beginWarning() }
+            Text("Warnings are manually entered and stored on this device. They appear at call review, are not verified reports, and are not sent to any service.")
+                .font(.footnote).foregroundStyle(palette.muted)
+        }
+    }
+    private func phoneToolPage(_ tool: PhoneToolPage) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                toolHeader(tool.rawValue, add: tool == .blocked ? { beginWarning() } : nil)
+                switch tool {
+                case .tools:
+                    VStack(spacing: 8) {
+                        sheetOption("Incoming Call", detail: "System call handling", icon: "phone.arrow.down.left") { openTool(.incoming) }
+                        sheetOption("Outgoing Call", detail: "Prepare and review a number", icon: "phone.arrow.up.right") { openTool(.outgoing) }
+                        sheetOption("Active Call", detail: "System call controls", icon: "phone.fill") { openTool(.active) }
+                        sheetOption("Conference Call", detail: "Carrier and Phone capabilities", icon: "person.3") { openTool(.conference) }
+                        sheetOption("Voicemail", detail: "Carrier mailbox availability", icon: "recordingtape") { openTool(.voicemail) }
+                        sheetOption("SIM & Calling Line", detail: "System-controlled calling line", icon: "simcard") { openTool(.sim) }
+                        sheetOption("Blocked Numbers", detail: "System blocking and local call warnings", icon: "nosign") { openTool(.blocked) }
+                        sheetOption("Caller ID & Spam", detail: "Supported privacy and identification controls", icon: "checkmark.shield") { openTool(.spam) }
+                    }.padding(9).card(palette)
+                case .incoming, .outgoing, .active, .conference: callStatePage(tool)
+                case .voicemail: voiceMailboxPage
+                case .voicemailDetail: voiceDetailPage
+                case .sim: simPage
+                case .blocked: blockedPage
+                case .spam: spamPage
+                }
+            }.padding(15)
+        }.background(palette.background)
+    }
+    private var numberWarningSheet: some View {
+        tactileSheet(title: "Local call warning", subtitle: "Shown before review of outgoing calls in this app only.", close: { warningEditor = false }, primary: {
+            guard let number = DialRules.normalized(warningNumber) else { notice = "Enter a valid phone number."; return }
+            let label = String(warningLabel.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+            guard !label.isEmpty else { notice = "Enter your reason for this warning."; return }
+            guard localWarnings[number] != nil || localWarnings.count < 100 else { notice = "Your local warning list is full."; return }
+            var all = localWarnings; all[number] = label
+            writeCallingTools(warnings: all, mailbox: mailboxNumber)
+            if localWarnings[number] == label { warningEditor = false }
+        }) {
+            editorField("Phone number", value: $warningNumber, keyboard: .phonePad)
+            editorField("Your warning", value: $warningLabel)
+        }
+    }
+    private var mailboxNumberSheet: some View {
+        tactileSheet(title: "Carrier access number", subtitle: "Use the standard dialable number supplied by your carrier. The app does not verify the carrier.", close: { mailboxEditor = false }, primary: {
+            let value = mailboxDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+            if value.isEmpty {
+                writeCallingTools(warnings: localWarnings, mailbox: "")
+                if mailboxNumber.isEmpty { mailboxEditor = false }
+            } else if let number = DialRules.normalized(value) {
+                writeCallingTools(warnings: localWarnings, mailbox: number)
+                if mailboxNumber == number { mailboxEditor = false }
+            } else { notice = "Enter a standard phone number. Service codes are not supported." }
+        }) {
+            editorField("Carrier access number", value: $mailboxDraft, keyboard: .phonePad)
+            Text("Saving this number does not dial it. Review is required before handing it to Phone. Clear the field to remove it.").font(.caption).foregroundStyle(palette.muted)
+        }
     }
     private func tactileSheet<Content: View>(
         title: String, subtitle: String, close: @escaping () -> Void, primary: (() -> Void)? = nil,
@@ -1127,6 +1488,8 @@ private struct PhoneReferenceHome: View {
     let openSaved: () -> Void
     let openFavorites: () -> Void
     let openRecent: () -> Void
+    let openTools: () -> Void
+    let openMailbox: () -> Void
     let openSearch: () -> Void
     let openDetail: (SavedLine) -> Void
     let useNumber: (String) -> Void
@@ -1182,6 +1545,8 @@ private struct PhoneReferenceHome: View {
                         Text(active).font(.title3.weight(.semibold)).foregroundStyle(palette.ink)
                         if active == "Phone menu" {
                             panelAction("Recent Calls", "clock.arrow.circlepath") { panel = nil; openRecent() }
+                            panelAction("Voicemail", "recordingtape") { panel = nil; openMailbox() }
+                            panelAction("Phone tools", "phone.circle") { panel = nil; openTools() }
                             panelAction("Favorites & Speed Dial", "star.fill") { panel = nil; openFavorites() }
                             panelAction("Saved numbers", "person.2.fill") { panel = nil; openSaved() }
                             panelAction("Keypad", "circle.grid.3x3.fill") { panel = nil; openKeypad() }
@@ -1252,7 +1617,8 @@ private struct PhoneReferenceHome: View {
             HStack(spacing: 8) {
                 ForEach(categories, id: \.self) { item in
                     Button {
-                        if item != "Contacts" && item != "All" { openRecent() }
+                        if item == "Voicemail" { openMailbox() }
+                        else if item != "Contacts" && item != "All" { openRecent() }
                         filter = item
                         search = ""
                         searching = false

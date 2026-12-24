@@ -41,7 +41,7 @@ import java.time.format.FormatStyle
     availableLines:List<AvailableLine>,onBack:()->Unit,onFavorite:()->Unit,onEditName:()->Unit,
     onSaveMeta:(ContactMeta)->Unit,onCall:(String)->Unit,onMessage:(String)->Unit,onEmail:(String)->Unit,
     onCalendar:(String,String)->Unit,onShare:(SavedLine,ContactMeta)->Unit,onRemove:()->Unit,
-    onHistory:(String)->Unit,modifier:Modifier=Modifier,warning:String=""
+    onHistory:(String)->Unit,onBlock:(String)->Unit={},modifier:Modifier=Modifier,warning:String=""
 ) {
     val p=phonePalette()
     val context=LocalContext.current
@@ -124,10 +124,10 @@ import java.time.format.FormatStyle
             }
             DetailSection("PREFERENCES & ROUTING")
             DetailCard {
-                DetailPreference("Preferred SIM Line",preferred?.label ?: if(meta.preferredLineKey.isBlank())"System default" else "Unavailable", "down",{panel="line"})
+                DetailPreference("Preferred SIM Line",preferred?.label ?: if(meta.preferredLineKey.isBlank())"App routing rules" else "Unavailable", "down",{panel="line"})
                 DetailDivider();DetailPreference("Custom Ringtone","System-managed","back",{info("Per-contact ringtone changes are not available in this app.")})
                 DetailDivider();DetailPreference("Route Directly to Voicemail","Unavailable","block",{info("This app cannot modify system voicemail routing.")})
-                DetailDivider();DetailPreference("Block this Caller","Unavailable","block",{info("Contact blocking is not available without supported system access. No blocking changes were made.")},true)
+                DetailDivider();DetailPreference("Block this Caller","Review system block","block",{onBlock(line.number)},true)
             }
             if(warning.isNotBlank()) Text(warning,color=p.danger,fontSize=12.sp)
             if(notice.isNotBlank()) Text(notice,color=p.danger,fontSize=12.sp)
@@ -156,7 +156,7 @@ import java.time.format.FormatStyle
                 "note"->OutlinedTextField(noteEdit,{noteEdit=it.take(4000)},label={Text("Local call note")},minLines=3,enabled=!busy)
                 "line"->{
                     Text("Choose an actual available calling line. This preference is local and does not change system routing.")
-                    TextButton(onClick={onSaveMeta(meta.copy(preferredLineKey=""));panel=""}){Text("System default")}
+                    TextButton(onClick={onSaveMeta(meta.copy(preferredLineKey=""));panel=""}){Text("Use app routing rules")}
                     availableLines.forEach{a->TextButton(onClick={onSaveMeta(meta.copy(preferredLineKey=a.contactKey()));panel=""}){Text(a.label)}}
                     if(availableLines.isEmpty())Text("No calling lines are currently available.")
                 }

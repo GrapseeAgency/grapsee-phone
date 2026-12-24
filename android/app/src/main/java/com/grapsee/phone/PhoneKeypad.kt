@@ -46,6 +46,7 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
     canReview:Boolean, direct:Boolean, canSave:Boolean,
     onDigit:(String)->Unit,onLongDigit:(String)->Unit,onDelete:()->Unit,onClear:()->Unit,
     onReview:()->Unit,onSave:()->Unit,onSuggestion:(String)->Unit,
+    onCallingLines:()->Unit={},
     setup:@Composable ()->Unit
 ) {
     val p=phonePalette()
@@ -93,7 +94,7 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
                 Row(Modifier.padding(top=5.dp,bottom=9.dp).clip(RoundedCornerShape(8.dp)).background(p.chip)
                     .clickable(role=Role.Button){choosingLine=true}.heightIn(min=28.dp).padding(horizontal=10.dp,vertical=5.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    Text(selected?.label ?: "System calling line",fontSize=12.sp,lineHeight=15.sp,color=p.ink,fontWeight=FontWeight.Medium,maxLines=2)
+                    Text(selected?.label ?: "Choose calling line at review",fontSize=12.sp,lineHeight=15.sp,color=p.ink,fontWeight=FontWeight.Medium,maxLines=2)
                     PhoneGlyph("down",p.muted,Modifier.size(12.dp))
                 }
                 val hint=feedback?:when {
@@ -184,10 +185,11 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
     if(choosingLine) PhoneSheet(onDismissRequest={choosingLine=false},title={Text("Calling line")},
         text={Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Text("Choose an available system line. Android and your carrier control calling.")
-            TextButton(onClick={onLine(null);choosingLine=false}) { Text("System default"+if(selectedLine==null) " · Selected" else "") }
+            TextButton(onClick={onLine(null);choosingLine=false}) { Text("Ask at review"+if(selectedLine==null) " · Selected" else "") }
             lines.forEach { line ->
                 TextButton(onClick={onLine(line.handle);choosingLine=false}) {Text(line.label+if(selectedLine==line.handle) " · Selected" else "")}
             }
             if(lines.isEmpty()) Text("No calling line labels are accessible on this device. The system will select the line where supported.")
+            TextButton(onClick={choosingLine=false;onCallingLines()}){Text("SIM & Calling Line")}
         }},confirmButton={TextButton(onClick={choosingLine=false}){Text("Close")}})
 }

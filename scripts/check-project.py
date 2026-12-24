@@ -60,6 +60,18 @@ for name in ('ContactMetaStore.kt','PhoneContacts.kt','PhoneContactDetail.kt','P
     assert not any(marker in source for marker in ('PhonePreviewActivity','Example line','555-0104','Fictional entries'))
     assert 'ContactsContract' not in source
 
+assert all(entry in android for entry in ('PhoneVoicemail(', 'PhoneCallingLines(', 'PhoneBlockedNumbers(', 'PhoneCallerSafety(', 'resolveRouting(', 'TelecomCallActivity.hasCalls('))
+dialer = data('android/app/src/main/java/com/grapsee/phone/PhoneInCallService.kt')
+call_screen = data('android/app/src/main/java/com/grapsee/phone/PhoneCallScreen.kt')
+assert 'RealPhoneCallScreen(calls' in dialer and 'FLAG_SECURE' in dialer
+assert 'call.answer(' in call_screen and 'call.disconnect()' in call_screen and 'call.conference(other)' in call_screen
+block = data('android/app/src/main/java/com/grapsee/phone/PhoneBlockStore.kt')
+assert 'PhoneRole.isDefault(context)' in block and 'canCurrentUserBlockNumbers(context)' in block
+assert 'PhoneNumberUtils.isEmergencyNumber(number)' in block and 'BlockedNumbers.CONTENT_URI' in block
+voice = data('android/app/src/main/java/com/grapsee/phone/PhoneVoicemail.kt')
+assert 'it.callType==Calls.VOICEMAIL_TYPE' in voice and 'contentResolver.query' not in voice and 'VoicemailContract' not in voice
+for name in ('PhoneCallScreen.kt','PhoneVoicemail.kt','PhoneBlockStore.kt','PhoneSafety.kt','PhoneCallingLines.kt','PhoneRoutingStore.kt'):
+    assert not any(marker in data('android/app/src/main/java/com/grapsee/phone/'+name) for marker in ('555-0104','12025550104','Example line','PhonePreviewActivity'))
 assert 'FavoriteStore(applicationContext)' in android and 'PhoneRole.availableLines(this@MainActivity)' in android
 assert 'Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)' in android and 'SEND_SMS' not in android
 assert 'Calls.DURATION' in history and 'timestampMillis' in history

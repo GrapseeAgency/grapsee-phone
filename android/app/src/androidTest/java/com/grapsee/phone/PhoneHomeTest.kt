@@ -19,6 +19,19 @@ class PhoneHomeTest {
         override fun read() = entries
         override fun write(lines: List<SavedLine>): Boolean { entries = lines; return true }
     }
+    @Test fun voicemailAndSimAvailabilityNeverInventCarrierData() {
+        ui.setContent { PhoneTheme { PhoneHome(Memory()) { error("No phone handoff") } } }
+        ui.onNodeWithText("Voicemail").performClick()
+        ui.onNodeWithText("Carrier Voicemail Status").assertExists()
+        ui.onNodeWithText("Voicemail history unavailable").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithContentDescription("Phone menu").performClick()
+        ui.onNodeWithText("SIM & Calling Line").performScrollTo().performClick()
+        ui.onNodeWithText("SIM & Calling Line").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phoneTab_2").performClick()
+        ui.onNodeWithContentDescription("Continue to phone").assertIsNotEnabled()
+    }
     @Test fun confirmationIsRequiredAndCancellationKeepsDraft() {
         val opened = mutableListOf<String>()
         ui.setContent { MaterialTheme { PhoneHome(MemoryForTest) {

@@ -213,6 +213,7 @@ data class DisplayCall(
     onKeypad:()->Unit,onContacts:()->Unit,onUseNumber:(String)->Unit,onSaveNumber:(String)->Unit,
     onFavorites:()->Unit={},onHistory:(String)->Unit={},favoriteNumbers:List<String> = lines.map{it.number},
     onRecentCalls:()->Unit={},onSearch:(String)->Unit={},
+    onVoicemail:()->Unit={},onCallingLines:()->Unit={},onBlocked:(String)->Unit={},onSafety:(String)->Unit={},returnToCall:(()->Unit)?=null,
     readiness:DialerReadiness?=null, requestDefault:(()->Unit)?=null,
     requestRoleInfo:(()->Unit)?=null,requestRoleHelp:(()->Unit)?=null,
     requestCalling:(()->Unit)?=null, requestHistory:(()->Unit)?=null, stopHistory:(()->Unit)?=null,
@@ -223,6 +224,7 @@ data class DisplayCall(
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var expanded by rememberSaveable { mutableStateOf(true) }
     var panel by rememberSaveable { mutableStateOf("") }
+    var blockNumber by remember { mutableStateOf("") }
     val p=phonePalette()
     val isDefault=readiness?.isDefault==true
     val focus=LocalFocusManager.current
@@ -259,7 +261,7 @@ data class DisplayCall(
                 val chip=RoundedCornerShape(8.dp)
                 Row(Modifier.clip(chip).background(if(active) p.accent else p.chip)
                     .border(0.65.dp,if(active) p.accent else p.border,chip)
-                    .selectable(active,onClick={selected=index;focus.clearFocus()},role=Role.Tab).heightIn(min=27.dp)
+                    .selectable(active,onClick={if(index==5)onVoicemail() else {selected=index;focus.clearFocus()}},role=Role.Tab).heightIn(min=27.dp)
                     .padding(horizontal=9.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                     if(index==4) PhoneGlyph("spam",if(active) Color.White else p.muted,Modifier.size(12.dp))
                     Text(title,color=if(active) Color.White else p.muted,fontSize=12.sp,lineHeight=15.sp,letterSpacing=0.sp,fontWeight=FontWeight.Medium)
@@ -299,6 +301,9 @@ data class DisplayCall(
                         }
                     }
                 }
+                if(returnToCall!=null) CardFrame(Modifier.fillMaxWidth().padding(top=9.dp)) {
+                    TextButton(onClick=returnToCall,contentPadding=PaddingValues(0.dp)){PhoneGlyph("phone",p.accent,Modifier.size(17.dp));Spacer(Modifier.width(7.dp));Text("Return to call")}
+                }
                 if(readiness!=null) PhoneSetupCard(readiness,roleStatus, requestDefault,requestCalling,
                     requestHistory,requestNotifications,requestFullScreen,Modifier.padding(top=9.dp),requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp)
                 if(warning.isNotEmpty()) Text(warning,color=p.danger,fontSize=12.sp,modifier=Modifier.padding(vertical=8.dp))
@@ -322,7 +327,7 @@ data class DisplayCall(
                                 modifier=Modifier.clickable(role=Role.Button,onClick=onRecentCalls).padding(horizontal=4.dp,vertical=4.dp))
                         }
                         entries.forEach { entry ->
-                            CallCard(entry,onUseNumber,onSaveNumber,{panel="block"},{onHistory(entry.number)})
+                            CallCard(entry,onUseNumber,onSaveNumber,{blockNumber=entry.number;panel="block"},{onHistory(entry.number)})
                             Spacer(Modifier.height(3.dp))
                         }
                     }
@@ -334,7 +339,7 @@ data class DisplayCall(
                             selected==3 -> "Spam classification unavailable"
                             source!=null && selected==0 -> "No recent calls"
                             source!=null && selected in 1..2 -> "No matching calls"
-                            selected==5 -> "Voicemail unavailable"
+                            selected==5 -> "Carrier voicemail"
                             selected==4 -> "Spam protection unavailable"
                             selected==2 -> "No saved contacts"
                             source!=null && query.isNotBlank() -> "No matching calls"
@@ -353,6 +358,8 @@ data class DisplayCall(
                             readiness?.canReadHistory==true -> "Android did not return the call log. Try again after checking phone permissions."
                             else -> "Enable call history in phone setup to show supported recent calls. Your saved numbers stay private in Grapsee."
                         },color=p.muted,fontSize=12.sp)
+                        if(selected==5) TextButton(onClick=onVoicemail){Text("Open Voicemail")}
+                        if(selected==4) TextButton(onClick={onSafety("")}){Text("Caller ID & Spam")}
                         if(selected==0) {
                             TextButton(onClick=onKeypad,contentPadding=PaddingValues(0.dp)) {Text("Open keypad")}
                             TextButton(onClick=onRecentCalls,contentPadding=PaddingValues(0.dp)) {Text("Recent Calls")}
@@ -380,16 +387,27 @@ data class DisplayCall(
                             TextButton(onClick={panel="";onFavorites()}) {Text("Favorites & Speed Dial")}
                             TextButton(onClick={panel="";onRecentCalls()}) {Text("Recent Calls")}
                             TextButton(onClick={panel="";onSearch("")}) {Text("Phone Search")}
+                            TextButton(onClick={panel="";onVoicemail()}) {Text("Voicemail")}
+                            TextButton(onClick={panel="";onCallingLines()}) {Text("SIM & Calling Line")}
+                            TextButton(onClick={panel="";onBlocked("")}) {Text("Blocked Numbers")}
+                            TextButton(onClick={panel="";onSafety("")}) {Text("Caller ID & Spam")}
                             if(requestDefault!=null && !isDefault) TextButton(onClick={panel="";requestDefault()}) {Text("Set as default phone")}
                         }
                         "profile" -> {
                             Text("No account is required. Saved numbers are kept on this device.")
                             TextButton(onClick={panel="";onContacts()}) {Text("Local My Card")}
+                            TextButton(onClick={panel="";onCallingLines()}) {Text("SIM & Calling Line")}
+                            TextButton(onClick={panel="";onBlocked("")}) {Text("Blocked Numbers")}
+                            TextButton(onClick={panel="";onSafety("")}) {Text("Caller ID & Spam")}
                             if(readiness?.canReadHistory==true) stopHistory?.let {
                                 TextButton(onClick={panel="";it()}) { Text("Turn off call history") }
                             }
                         }
-                        "block" -> Text("Blocking or reporting is not connected to a supported service. No number has been reported or blocked.")
+                        "block" -> {
+                            Text("Review a number block or a private local spam flag. Nothing is changed until you confirm.")
+                            TextButton(onClick={panel="";onBlocked(blockNumber)}){Text("Review system block")}
+                            TextButton(onClick={panel="";onSafety(blockNumber)}){Text("Flag locally as spam")}
+                        }
                         else -> Text("Voice search is not enabled. Type a name or number to search.")
                     }
                 }

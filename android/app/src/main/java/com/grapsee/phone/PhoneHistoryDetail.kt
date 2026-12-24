@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 @Composable internal fun PhoneHistoryDetail(
     entry: DisplayCall, calls: List<DisplayCall>?, onBack: () -> Unit,
     onCall: (String) -> Unit, onMessage: (String) -> Unit, onContact: (String) -> Unit,
-    onVideo: ((String) -> Unit)? = null, modifier: Modifier = Modifier, warning:String=""
+    onVideo: ((String) -> Unit)? = null,onBlock:(String)->Unit={},onReport:(String)->Unit={}, modifier: Modifier = Modifier, warning:String=""
 ) {
     val p = phonePalette()
     val context = LocalContext.current
@@ -145,7 +145,13 @@ import kotlinx.coroutines.withContext
                     OutlinedTextField(edited,{if(it.length<=4000)edited=it},label={Text("Note")},modifier=Modifier.fillMaxWidth(),minLines=3,maxLines=6,enabled=!busy)
                 }
                 "clear" -> Text("System call history is read-only here. No calls have been removed. Manage it in a supported system phone application.")
-                else -> Text("This view reflects the recent call records returned by Android. Call recording and unsupported video services are not available.")
+                else -> Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+                    Text("This view reflects the recent call records returned by Android. Call recording and unsupported video services are not available.")
+                    if(number.isNotBlank()){
+                        TextButton(onClick={panel="";onBlock(number)}){Text("Review system block")}
+                        TextButton(onClick={panel="";onReport(number)}){Text("Flag locally as spam")}
+                    }
+                }
             }
         },
         confirmButton={

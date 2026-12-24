@@ -48,7 +48,7 @@ internal fun recentRows(calls:List<DisplayCall>?,filter:RecentFilter):List<Displ
 
 @Composable internal fun PhoneRecentCalls(
     calls:List<DisplayCall>?, onBack:()->Unit,onSearch:()->Unit,onKeypad:()->Unit,
-    onCall:(String)->Unit,onInfo:(DisplayCall)->Unit,onSave:(String)->Unit,modifier:Modifier=Modifier,warning:String=""
+    onCall:(String)->Unit,onInfo:(DisplayCall)->Unit,onSave:(String)->Unit,onBlock:(String)->Unit={},modifier:Modifier=Modifier,warning:String=""
 ) {
     val p=phonePalette()
     var filter by remember{mutableStateOf(RecentFilter.All)}
@@ -97,7 +97,7 @@ internal fun recentRows(calls:List<DisplayCall>?,filter:RecentFilter):List<Displ
                         PhoneListCard {
                             group.value.forEachIndexed{i,row->
                                 if(i!=0) HorizontalDivider(color=p.border,thickness=0.6.dp)
-                                RecentCallRow(row,onCall,onInfo,onSave,{sheet="block"})
+                                RecentCallRow(row,onCall,onInfo,onSave,{onBlock(row.number)})
                             }
                         }
                     }

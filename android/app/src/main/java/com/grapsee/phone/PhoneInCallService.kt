@@ -27,11 +27,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Main-thread, transient Telecom state; no call data stored, transmitted or logged. */
-private object CallSession {
+internal object CallSession {
     var calls by mutableStateOf<List<Call>>(emptyList())
     var revision by mutableIntStateOf(0)
     var service: PhoneInCallService? = null
     var audio by mutableStateOf<CallAudioState?>(null)
+    var addAllowed by mutableStateOf(false)
     fun changed() { revision++ }
 }
 
@@ -46,9 +47,14 @@ class PhoneInCallService : InCallService() {
         super.onCallAdded(call)
         CallSession.service = this
         CallSession.audio = callAudioState
+        CallSession.addAllowed = canAddCall()
         val callback = object : Call.Callback() {
             override fun onStateChanged(call: Call, state: Int) { update() }
             override fun onDetailsChanged(call: Call, details: Call.Details) { update() }
+            override fun onChildrenChanged(call: Call, children: MutableList<Call>) { update() }
+            override fun onParentChanged(call: Call, parent: Call?) { update() }
+            override fun onConferenceableCallsChanged(call: Call, conferenceableCalls: MutableList<Call>) { update() }
+            override fun onCannedTextResponsesLoaded(call: Call, cannedTextResponses: MutableList<String>) { update() }
         }
         callbacks[call] = callback
         call.registerCallback(callback)
@@ -63,6 +69,11 @@ class PhoneInCallService : InCallService() {
     }
 
     override fun onBringToForeground(showDialpad: Boolean) { openCallUi() }
+
+    override fun onCanAddCallChanged(canAddCall: Boolean) {
+        super.onCanAddCallChanged(canAddCall)
+        CallSession.addAllowed = PhoneRole.isDefault(this) && canAddCall
+    }
 
     @Suppress("DEPRECATION")
     override fun onCallAudioStateChanged(audioState: CallAudioState) {
@@ -95,6 +106,7 @@ class PhoneInCallService : InCallService() {
     private fun update() {
         val active = if (PhoneRole.isDefault(this)) callbacks.keys.filter { it.state != Call.STATE_DISCONNECTED } else emptyList()
         CallSession.calls = active
+        CallSession.addAllowed = active.isNotEmpty() && canAddCall()
         CallSession.changed()
         if (active.isEmpty()) { lastIncoming = false; nm?.cancel(notificationId); return }
         val manager = nm ?: return
@@ -129,6 +141,7 @@ class PhoneInCallService : InCallService() {
         CallSession.calls = emptyList()
         CallSession.audio = null
         CallSession.service = null
+        CallSession.addAllowed = false
         CallSession.changed()
         nm?.cancel(notificationId)
         super.onDestroy()
@@ -137,11 +150,33 @@ class PhoneInCallService : InCallService() {
 
 /** Real call UI. No call action executes without a button press, and stale calls are rejected. */
 class TelecomCallActivity : ComponentActivity() {
+    companion object {
+        fun hasCalls(context: android.content.Context): Boolean =
+            PhoneRole.isDefault(context) && CallSession.calls.any { it.state != Call.STATE_DISCONNECTED }
+
+        fun openCurrent(context: android.content.Context): Boolean {
+            if (!hasCalls(context)) return false
+            return runCatching {
+                context.startActivity(Intent(context, TelecomCallActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                true
+            }.getOrDefault(false)
+        }
+    }
+
     private var callUiVisible by mutableStateOf(false)
     private var locked by mutableStateOf(true)
     override fun onResume() { super.onResume(); locked = isLocked(); callUiVisible = true }
     override fun onPause() { callUiVisible = false; locked = true; super.onPause() }
     private fun isLocked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
+
+    private fun addCaller() {
+        if (isLocked() || !PhoneRole.isDefault(this) || CallSession.service?.canAddCall() != true) return
+        startActivity(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_DIAL)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        finish()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -153,7 +188,6 @@ class TelecomCallActivity : ComponentActivity() {
         setContent {
             PhoneTheme {
                 val calls = CallSession.calls
-                val revision = CallSession.revision
                 LaunchedEffect(calls.isEmpty()) { if (calls.isEmpty()) finish() }
                 LaunchedEffect(callUiVisible) {
                     while (callUiVisible) {
@@ -162,150 +196,7 @@ class TelecomCallActivity : ComponentActivity() {
                         delay(300)
                     }
                 }
-                Surface(Modifier.fillMaxSize()) {
-                    Column(
-                        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("Grapsee Phone", style = MaterialTheme.typography.headlineMedium)
-                        key(revision) { calls.forEach { CallControls(it, locked) } }
-                        Button(onClick = { finish() }) { Text("Return to phone") }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun Call.stillPresent() = CallSession.calls.contains(this)
-
-@Composable
-private fun CallControls(call: Call, locked: Boolean) {
-    val state = call.state
-    val details = call.details
-    // Respect restricted/unknown presentation. Hide caller number from locked screen until unlocked.
-    val label = when (state) {
-        Call.STATE_RINGING -> "Incoming call"
-        Call.STATE_DIALING, Call.STATE_CONNECTING -> "Calling"
-        Call.STATE_ACTIVE -> "On call"
-        Call.STATE_HOLDING -> "On hold"
-        Call.STATE_SELECT_PHONE_ACCOUNT -> "Choose calling SIM"
-        Call.STATE_DISCONNECTING -> "Ending call"
-        else -> "Phone call"
-    }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val callerNumber = if (!locked && details.handlePresentation == TelecomManager.PRESENTATION_ALLOWED)
-        details.handle?.takeIf { it.scheme == "tel" }?.schemeSpecificPart?.take(80).orEmpty() else ""
-    val callerName = if (!locked && details.callerDisplayNamePresentation == TelecomManager.PRESENTATION_ALLOWED)
-        details.callerDisplayName?.take(80).orEmpty() else ""
-    var problem by remember { mutableStateOf(false) }
-    fun takeAction(action: () -> Unit) {
-        if (!PhoneRole.isDefault(context) || !call.stillPresent()) return
-        problem = runCatching { action() }.isFailure
-    }
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(label, style = MaterialTheme.typography.titleLarge)
-            if (callerName.isNotBlank()) Text(callerName)
-            if (callerNumber.isNotBlank()) Text(callerNumber)
-            if (callerName.isBlank() && callerNumber.isBlank()) Text(if (locked) "Caller details hidden while locked" else "Caller details unavailable")
-            if (problem) Text("The phone service could not complete the requested action.")
-            when (state) {
-                Call.STATE_RINGING -> {
-                    Button(onClick = { takeAction { if (call.state == Call.STATE_RINGING) call.answer(VideoProfile.STATE_AUDIO_ONLY) } }) { Text("Answer") }
-                    OutlinedButton(onClick = { takeAction { if (call.state == Call.STATE_RINGING) call.reject(false, null) } }) { Text("Decline") }
-                }
-                Call.STATE_SELECT_PHONE_ACCOUNT -> {
-                    val accounts = remember(call) { runCatching {
-                        val manager = context.getSystemService(android.telecom.TelecomManager::class.java)
-                        manager?.callCapablePhoneAccounts?.map { handle ->
-                            handle to runCatching { manager?.getPhoneAccount(handle)?.label?.toString()?.takeIf { it.isNotBlank() } }.getOrNull()
-                        }.orEmpty()
-                    }.getOrDefault(emptyList()) }
-                    if (accounts.isEmpty()) Text("No calling lines available or accessible.")
-                    accounts.forEach { (handle, name) ->
-                        if (name.isNullOrBlank()) Text("Calling line label unavailable")
-                        else OutlinedButton(onClick = { takeAction {
-                            if (call.state == Call.STATE_SELECT_PHONE_ACCOUNT) call.phoneAccountSelected(handle, false)
-                        } }) { Text(name) }
-                    }
-                    OutlinedButton(onClick = { takeAction { call.disconnect() } }) { Text("Cancel call") }
-                }
-                Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_HOLDING -> {
-                    if (state == Call.STATE_ACTIVE) {
-                        DtmfControls(call)
-                        val audio = CallSession.audio
-                        val service = CallSession.service
-                        if (audio != null && service != null) {
-                            OutlinedButton(onClick = { takeAction { service.toggleMute() } }) {
-                                Text(if (audio.isMuted) "Unmute" else "Mute")
-                            }
-                            listOf(
-                                CallAudioState.ROUTE_EARPIECE to "Earpiece",
-                                CallAudioState.ROUTE_SPEAKER to "Speaker",
-                                CallAudioState.ROUTE_WIRED_HEADSET to "Wired headset",
-                                CallAudioState.ROUTE_BLUETOOTH to "Bluetooth"
-                            ).filter { (route, _) -> audio.supportedRouteMask and route == route }
-                                .forEach { (route, name) ->
-                                    OutlinedButton(onClick = { takeAction { service.chooseAudioRoute(route) } }, enabled = audio.route != route) {
-                                        Text(if (audio.route == route) "$name (selected)" else name)
-                                    }
-                                }
-                        }
-                    }
-                    if (details.can(Call.Details.CAPABILITY_HOLD)) {
-                        if (state == Call.STATE_ACTIVE) OutlinedButton(onClick = { takeAction { if (call.state == Call.STATE_ACTIVE) call.hold() } }) { Text("Hold") }
-                        if (state == Call.STATE_HOLDING) OutlinedButton(onClick = { takeAction { if (call.state == Call.STATE_HOLDING) call.unhold() } }) { Text("Resume") }
-                    }
-                    Button(onClick = { takeAction { if (call.state != Call.STATE_RINGING && call.state != Call.STATE_DISCONNECTED) call.disconnect() } }) { Text("End call") }
-                }
-            }
-        }
-    }
-}
-
-/** Real touch-tone controls. A digit is sent only after a deliberate button tap during a live call. */
-@Composable
-private fun DtmfControls(call: Call) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var expanded by remember { mutableStateOf(false) }
-    var sending by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    DisposableEffect(call) {
-        onDispose { if (sending) runCatching { call.stopDtmfTone() } }
-    }
-    OutlinedButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide touch tones" else "Touch tones") }
-    if (expanded) {
-        if (failed) Text("Touch tone unavailable.")
-        listOf("123", "456", "789", "*0#").forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                row.forEach { digit ->
-                    OutlinedButton(
-                        modifier = Modifier.weight(1f),
-                        enabled = !sending,
-                        onClick = {
-                            if (PhoneRole.isDefault(context) && call.stillPresent() && call.state == Call.STATE_ACTIVE && !sending) {
-                                sending = true
-                                failed = false
-                                scope.launch {
-                                    try {
-                                        call.playDtmfTone(digit)
-                                        delay(180)
-                                    } catch (_: SecurityException) {
-                                        failed = true
-                                    } catch (_: IllegalStateException) {
-                                        failed = true
-                                    } finally {
-                                        runCatching { call.stopDtmfTone() }
-                                        sending = false
-                                    }
-                                }
-                            }
-                        }
-                    ) { Text(digit.toString()) }
-                }
+                RealPhoneCallScreen(calls, locked, onAddCaller=::addCaller,onReturn={finish()})
             }
         }
     }
