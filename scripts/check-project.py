@@ -7,13 +7,29 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 def data(path): return (ROOT / path).read_text()
 manifest = ET.fromstring(data('android/app/src/main/AndroidManifest.xml'))
-assert not manifest.findall('.//uses-permission'), 'Unexpected requested Android permission'
+assert {x.get('{http://schemas.android.com/apk/res/android}name') for x in manifest.findall('.//uses-permission')} == {
+    'android.permission.CALL_PHONE', 'android.permission.READ_CALL_LOG',
+    'android.permission.POST_NOTIFICATIONS', 'android.permission.USE_FULL_SCREEN_INTENT'
+}, 'Unexpected requested Android permission'
 ns = '{http://schemas.android.com/apk/res/android}'
 assert manifest.find('application').get(ns+'allowBackup') == 'false'
-assert [a.get(ns+'name') for a in manifest.findall('.//action')] == ['android.intent.action.MAIN']
+assert [a.get(ns+'name') for a in manifest.findall('.//action')] == [
+    'android.intent.action.MAIN', 'android.intent.action.DIAL', 'android.intent.action.DIAL', 'android.telecom.InCallService']
+svc = manifest.find('application/service')
+assert svc.get(ns+'permission') == 'android.permission.BIND_INCALL_SERVICE'
+assert manifest.find("application/activity[@"+ns+"name='.TelecomCallActivity']").get(ns+'exported') == 'false'
+role = data('android/app/src/main/java/com/grapsee/phone/PhoneRole.kt')
+history = data('android/app/src/main/java/com/grapsee/phone/PhoneHistory.kt')
+assert 'if (!canPlaceCall(context) || DialRules.normalize(number) != number)' in role
+assert 'ROLE_DIALER' in role and 'manager.placeCall(' in role
+assert 'PhoneRole.isDefault(context)' in history and history.count('check(canRead(context))') >= 3
+assert 'READ_CALL_LOG' in history and 'contentResolver.query' in history
+preview = data('android/app/src/debug/java/com/grapsee/phone/PhonePreviewActivity.kt')
+assert 'PreviewLines' in preview and 'LineStore(' not in preview and 'PhoneRole.' not in preview and 'PhoneHistory.' not in preview
+assert 'PhoneHome(store,preview=remember { fixture() }) { false }' in preview
 android = data('android/app/src/main/java/com/grapsee/phone/MainActivity.kt')
 ios = data('ios/GrapseePhone/PhoneHome.swift')
-assert android.count('Intent.ACTION_DIAL') == 1 and 'Intent.ACTION_CALL' not in android
+assert android.count('Intent.ACTION_DIAL') == 1 and 'Intent.ACTION_CALL' not in android and 'if (PhoneRole.isDefault(this)) false else try' in android
 assert 'Uri.fromParts("tel", number, null)' in android
 assert ios.count('openURL(url)') == 1 and 'URL(string:"tel:"+n)' in ios
 assert 'CNContactStore' not in ios and 'CallKit' not in ios

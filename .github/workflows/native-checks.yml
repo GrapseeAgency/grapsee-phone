@@ -19,10 +19,27 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate CI evidence gates
-        run: python3 -B ci/test_phone_ci.py
+        run: |
+          python3 -B scripts/check-project.py
+          python3 -B ci/test_phone_ci.py
       - name: Build and check debug artifacts
         shell: bash
         run: bash ci/phone-android.sh
+      - name: Verify debug APK signature and checksum
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/phone-debug"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/phone-debug/Grapsee-Phone-debug.apk"
+          cd "$RUNNER_TEMP/phone-debug"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs Grapsee-Phone-debug.apk > signature.txt
+          sha256sum Grapsee-Phone-debug.apk > SHA256SUMS
+      - name: Upload the Android debug APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: grapsee-phone-debug-${{ github.sha }}
+          path: ${{ runner.temp }}/phone-debug/
+          if-no-files-found: error
+          retention-days: 5
 
   ios:
     name: iOS simulator build, fake handoff UI, and rules tests

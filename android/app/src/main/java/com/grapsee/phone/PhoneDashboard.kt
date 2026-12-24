@@ -1,0 +1,413 @@
+package com.grapsee.phone
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+internal data class PhonePalette(
+    val page: Color, val card: Color, val chip: Color, val border: Color,
+    val ink: Color, val muted: Color, val accent: Color, val badge: Color,
+    val badgeInk: Color, val danger: Color
+)
+@Composable internal fun phonePalette(): PhonePalette = if (isSystemInDarkTheme()) PhonePalette(
+    Color(0xFF17191D), Color(0xFF1E2025), Color(0xFF25282E), Color(0xFF40434A),
+    Color(0xFFF3F4F7), Color(0xFFB1B8C4), Color(0xFF8CB0FF), Color(0xFF303B50), Color(0xFFBCD0F9), Color(0xFFFF9A99)
+) else PhonePalette(
+    Color(0xFFF6F5F0), Color(0xFFFCFBF7), Color(0xFFECE9E1), Color(0xFFD8D4CA),
+    Color(0xFF171C29), Color(0xFF615C52), Color(0xFF255EE3), Color(0xFFE0E5EE), Color(0xFF4D5D77), Color(0xFFAD4843)
+)
+
+@Composable internal fun PhoneTheme(content: @Composable () -> Unit) {
+    val p = phonePalette()
+    val dark = isSystemInDarkTheme()
+    val colors = if (dark) darkColorScheme(
+        primary = p.accent, onPrimary = Color(0xFF142342), primaryContainer = p.badge,
+        onPrimaryContainer = p.badgeInk, background = p.page, onBackground = p.ink,
+        surface = p.card, onSurface = p.ink, onSurfaceVariant = p.muted,
+        surfaceVariant = p.chip, outline = p.border, error = p.danger
+    ) else lightColorScheme(
+        primary = p.accent, onPrimary = Color.White, primaryContainer = p.badge,
+        onPrimaryContainer = p.badgeInk, background = p.page, onBackground = p.ink,
+        surface = p.card, onSurface = p.ink, onSurfaceVariant = p.muted,
+        surfaceVariant = p.chip, outline = p.border, error = p.danger
+    )
+    MaterialTheme(colorScheme = colors, content = content)
+}
+
+/** Compact authored glyphs with one shared coordinate grid, not platform emoji/text marks. */
+@Composable internal fun PhoneGlyph(name: String, color: Color, modifier: Modifier = Modifier.size(24.dp)) {
+    Canvas(modifier) {
+        scale(size.width / 24f, size.height / 24f, pivot = Offset.Zero) {
+            fun line(x: Float,y: Float,xx: Float,yy: Float,width: Float=1.9f) =
+                drawLine(color,Offset(x,y),Offset(xx,yy),width,StrokeCap.Round)
+            fun poly(block: Path.() -> Unit) = drawPath(Path().apply(block),color)
+            fun ring(x: Float,y: Float,r: Float) = drawCircle(color,r,Offset(x,y))
+            when(name) {
+                "menu" -> for (y in listOf(6.5f,12f,17.5f)) line(3f,y,21f,y,2.2f)
+                "home" -> poly { moveTo(1.7f,10.9f); lineTo(12f,2.2f); lineTo(22.3f,10.9f); lineTo(19.4f,10.9f); lineTo(19.4f,21f); lineTo(14.4f,21f); lineTo(14.4f,14f); lineTo(9.6f,14f); lineTo(9.6f,21f); lineTo(4.6f,21f); lineTo(4.6f,10.9f); close() }
+                "contacts" -> {
+                    ring(9f,7f,4f); ring(17.5f,7.5f,3f)
+                    poly { moveTo(1.2f,21f); lineTo(1.2f,18f); cubicTo(1.2f,12.7f,16.8f,12.7f,16.8f,18f); lineTo(16.8f,21f); close() }
+                    poly { moveTo(16f,13.8f); cubicTo(20f,13.8f,23f,15.2f,23f,18.5f); lineTo(23f,21f); lineTo(18.5f,21f); lineTo(18.5f,18.5f); cubicTo(18.5f,16f,17.6f,14.6f,16f,13.8f); close() }
+                }
+                "keypad" -> {
+                    for(y in listOf(4f,9.2f,14.4f)) for(x in listOf(6.8f,12f,17.2f)) ring(x,y,1.95f)
+                    ring(12f,19.6f,1.95f)
+                }
+                "mic" -> {
+                    drawRoundRect(color,Offset(9f,2f),Size(6f,12f),CornerRadius(3f))
+                    drawArc(color,0f,180f,false,Offset(5.4f,5.5f),Size(13.2f,12.5f),style=Stroke(1.8f,cap=StrokeCap.Round))
+                    line(12f,18f,12f,22f); line(9f,22f,15f,22f)
+                }
+                "phone" -> poly { moveTo(4f,2.5f); lineTo(9f,2.5f); lineTo(10.6f,7.8f); lineTo(7.6f,10.5f); cubicTo(9f,13.1f,10.9f,15f,13.5f,16.4f); lineTo(16.2f,13.4f); lineTo(21.5f,15f); lineTo(21.5f,20f); cubicTo(21.5f,21.1f,20.6f,21.7f,19.5f,21.6f); cubicTo(10f,20.5f,3.5f,14f,2.4f,4.6f); cubicTo(2.3f,3.4f,2.9f,2.5f,4f,2.5f); close() }
+                "plus" -> {line(12f,5f,12f,19f); line(5f,12f,19f,12f)}
+                "down" -> {line(6f,9f,12f,15f);line(12f,15f,18f,9f)}
+                "in", "out" -> {
+                    if (name=="in") {line(19f,5f,5f,19f);line(5f,19f,5f,9f);line(5f,19f,15f,19f)}
+                    else {line(5f,19f,19f,5f);line(19f,5f,9f,5f);line(19f,5f,19f,15f)}
+                }
+                "block" -> {drawCircle(color,9f,Offset(12f,12f),style=Stroke(2f));line(6f,6f,18f,18f,2f)}
+                "spam" -> {
+                    poly { moveTo(8f,2f);lineTo(16f,2f);lineTo(22f,8f);lineTo(22f,16f);lineTo(16f,22f);lineTo(8f,22f);lineTo(2f,16f);lineTo(2f,8f);close() }
+                    drawLine(Color.White,Offset(12f,6f),Offset(12f,13f),2f,StrokeCap.Round)
+                    drawCircle(Color.White,1.15f,Offset(12f,17f))
+                }
+                "person" -> {ring(12f,7.2f,4.5f);poly {moveTo(3f,21f);lineTo(3f,18.7f);cubicTo(3f,12.9f,21f,12.9f,21f,18.7f);lineTo(21f,21f);close()}}
+                "addperson" -> {ring(8f,6.7f,4f);poly {moveTo(0.5f,21f);lineTo(0.5f,18f);cubicTo(0.5f,12.5f,15.5f,12.5f,15.5f,18f);lineTo(15.5f,21f);close()};line(19f,8f,19f,16f);line(15f,12f,23f,12f)}
+                else -> {drawCircle(color,8f,Offset(10f,10f),style=Stroke(2f));line(16f,16f,22f,22f)}
+            }
+        }
+    }
+}
+@Composable private fun GlyphButton(icon: String, description: String, click: () -> Unit, tone: Color, sizeDp: Int = 44) {
+    Box(Modifier.size(sizeDp.dp).clip(CircleShape).clickable(role=Role.Button,onClick=click)
+        .semantics { contentDescription=description }, contentAlignment=Alignment.Center) {
+        PhoneGlyph(icon,tone,Modifier.size(23.dp))
+    }
+}
+
+@Composable internal fun PhoneNavigation(tab: Int, onTab: (Int)->Unit) {
+    val p=phonePalette()
+    Column(Modifier.fillMaxWidth().background(p.page)) {
+        HorizontalDivider(color=p.border, thickness=0.7.dp)
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup()) {
+            listOf("Home" to "home", "Contacts" to "contacts", "Keypad" to "keypad").forEachIndexed { index, pair ->
+                val tone=if(tab==index) p.accent else p.muted
+                Column(Modifier.weight(1f).heightIn(min=63.dp).testTag("phoneTab_$index")
+                    .selectable(tab==index, onClick={onTab(index)}, role=Role.Tab).padding(vertical=9.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                    PhoneGlyph(pair.second,tone,Modifier.size(23.dp))
+                    Text(pair.first,fontSize=12.sp,color=tone,fontWeight=if(tab==index) FontWeight.Medium else FontWeight.Normal)
+                }
+            }
+        }
+    }
+}
+
+/** Only debug launchers supply entries; normal startup has no synthetic history. */
+data class DisplayCall(
+    val number:String,val title:String,val detail:String,val carrier:String,val group:String,
+    val initials:String,val outgoing:Boolean=false,val missed:Boolean=false,val spam:Boolean=false,
+    val contact:Boolean=false,val actions:Boolean=false
+)
+data class PhonePreview(val calls: List<DisplayCall>)
+
+@Composable private fun CardFrame(modifier: Modifier=Modifier, radius:Int=12, content:@Composable ColumnScope.()->Unit) {
+    val p=phonePalette()
+    val shape=RoundedCornerShape(radius.dp)
+    Column(modifier.shadow(1.5.dp,shape).background(p.card,shape).border(0.8.dp,p.border,shape).padding(horizontal=14.dp,vertical=12.dp),
+        content=content)
+}
+
+@Composable private fun CircleBadge(initials:String, tone:Color, bg:Color, sizeDp:Int=34, icon:String?=null) {
+    Box(Modifier.size(sizeDp.dp).clip(CircleShape).background(bg),contentAlignment=Alignment.Center) {
+        if(icon!=null) PhoneGlyph(icon,tone,Modifier.size((sizeDp*0.48f).dp))
+        else Text(initials,color=tone,fontSize=(if(initials.length>2) 11 else (sizeDp*0.40f).toInt()).sp,maxLines=1)
+    }
+}
+
+@Composable internal fun HomeDashboard(
+    modifier: Modifier, lines:List<SavedLine>, readable:Boolean, warning:String, preview:PhonePreview?,
+    onKeypad:()->Unit,onContacts:()->Unit,onUseNumber:(String)->Unit,onSaveNumber:(String)->Unit,
+    readiness:DialerReadiness?=null, requestDefault:(()->Unit)?=null,
+    requestCalling:(()->Unit)?=null, requestHistory:(()->Unit)?=null, stopHistory:(()->Unit)?=null,
+    requestNotifications:(()->Unit)?=null, requestFullScreen:(()->Unit)?=null,
+    nativeCalls:List<DisplayCall>?=null
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    var panel by rememberSaveable { mutableStateOf("") }
+    val p=phonePalette()
+    val isDefault=readiness?.isDefault==true
+    val focus=LocalFocusManager.current
+    val saved=lines.filter { it.name.contains(query,true) || it.number.contains(query) }
+    val source=preview?.calls ?: nativeCalls
+    val missed=source?.count{it.missed} ?:0
+    val filters=listOf("All",if(missed>0) "Missed [$missed]" else "Missed","Contacts","Non-spam","Spam","Voicemail")
+    val calls=source.orEmpty().filter { c ->
+        (c.title.contains(query,true)||c.number.contains(query)||c.detail.contains(query,true)) &&
+            when(selected){1->c.missed;2->c.contact;3->preview!=null && !c.spam;4->c.spam;5->false;else->true}
+    }
+    Column(modifier.background(p.page)) {
+        Row(Modifier.padding(start=14.dp,end=14.dp,top=9.dp,bottom=14.dp).fillMaxWidth()
+            .shadow(2.dp,CircleShape).background(p.card,CircleShape).border(0.8.dp,p.border,CircleShape)
+            .heightIn(min=48.dp).padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically) {
+            GlyphButton("menu","Phone menu",{focus.clearFocus();panel="menu"},p.muted)
+            BasicTextField(value=query,onValueChange={query=it},singleLine=true,
+                textStyle=TextStyle(color=p.ink,fontSize=13.sp),cursorBrush=SolidColor(p.accent),
+                modifier=Modifier.weight(1f).heightIn(min=44.dp).semantics {contentDescription="Search contacts and call log"},
+                decorationBox={inner->Box(contentAlignment=Alignment.CenterStart) {
+                    if(query.isEmpty()) Text("Search contacts & call log…",color=p.muted,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    inner()
+                }})
+            GlyphButton("mic","Voice search",{focus.clearFocus();panel="voice"},p.muted,38)
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(role=Role.Button){focus.clearFocus();panel="profile"}
+                .semantics {contentDescription="Phone profile"},contentAlignment=Alignment.Center) {
+                Box(Modifier.size(28.dp).border(1.6.dp,p.border,CircleShape).padding(2.dp)) {
+                    CircleBadge("",p.badgeInk,p.badge,24,"person")
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+            filters.forEachIndexed { index,title ->
+                val active=index==selected
+                val chip=RoundedCornerShape(8.dp)
+                Row(Modifier.clip(chip).background(if(active) p.accent else p.chip)
+                    .border(0.8.dp,if(active) p.accent else p.border,chip)
+                    .selectable(active,onClick={selected=index;focus.clearFocus()},role=Role.Tab).heightIn(min=32.dp)
+                    .padding(horizontal=9.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    if(index==4) PhoneGlyph("spam",if(active) Color.White else p.muted,Modifier.size(12.dp))
+                    Text(title,color=if(active) Color.White else p.ink,fontSize=12.sp,fontWeight=FontWeight.Medium)
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top=14.dp,start=14.dp,end=14.dp,bottom=76.dp)) {
+                if(preview!=null) Text("Design preview • Fictional entries",color=p.muted,fontSize=10.sp,modifier=Modifier.padding(bottom=5.dp))
+                if(preview==null && requestDefault!=null && !isDefault) {
+                    CardFrame(Modifier.fillMaxWidth().padding(bottom=8.dp)) {
+                        Text("Choose Grapsee as your phone app",fontWeight=FontWeight.Medium,color=p.ink,fontSize=14.sp)
+                        Text("Use Android’s default-dialer settings to enable supported calling features.",color=p.muted,fontSize=12.sp)
+                        TextButton(onClick=requestDefault,contentPadding=PaddingValues(0.dp)) {Text("Set as default phone")}
+                    }
+                }
+                if(preview==null && readiness!=null && readiness.isDefault &&
+                    (!readiness.canCall || !readiness.canNotify || !readiness.fullScreen || !readiness.canReadHistory)) {
+                    CardFrame(Modifier.fillMaxWidth().padding(bottom=8.dp)) {
+                        Text("Complete phone setup",fontSize=14.sp,fontWeight=FontWeight.Medium,color=p.ink)
+                        Text("Permissions are optional until you enable a feature. Incoming call notices need Android notification access.",fontSize=12.sp,color=p.muted)
+                        if(!readiness.canCall) requestCalling?.let { TextButton(onClick=it){Text("Enable calling")} }
+                        if(!readiness.canReadHistory) requestHistory?.let { TextButton(onClick=it){Text("Enable call history")} }
+                        if(!readiness.canNotify) requestNotifications?.let { TextButton(onClick=it){Text("Enable call notifications")} }
+                        if(!readiness.fullScreen) requestFullScreen?.let { TextButton(onClick=it){Text("Enable full-screen incoming calls")} }
+                    }
+                }
+                CardFrame(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).clickable{expanded=!expanded}.heightIn(min=32.dp),
+                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                            Text("Favorites",fontSize=12.sp,fontWeight=FontWeight.Medium,color=p.ink)
+                            PhoneGlyph("down",p.muted,Modifier.size(12.dp))
+                        }
+                        Row(Modifier.clickable(onClick=onKeypad,role=Role.Button).heightIn(min=32.dp).padding(start=8.dp),
+                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            PhoneGlyph("plus",p.muted,Modifier.size(13.dp));Text("Add",fontSize=12.sp,color=p.muted)
+                        }
+                    }
+                    if(expanded) {
+                        if(saved.isEmpty()) Text(if(readable) "Save a number to keep it close." else "Saved numbers unavailable.",color=p.muted,fontSize=12.sp,modifier=Modifier.padding(vertical=6.dp))
+                        else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(15.dp)) {
+                            saved.forEach { line ->
+                                Row(Modifier.clickable(role=Role.Button){onUseNumber(line.number)}.heightIn(min=40.dp),
+                                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    CircleBadge(line.name.trim().take(1).uppercase(),p.badgeInk,p.badge,24)
+                                    Text(line.name,color=p.ink,fontSize=12.sp,maxLines=1)
+                                }
+                            }
+                        }
+                    }
+                }
+                if(warning.isNotEmpty()) Text(warning,color=p.danger,fontSize=12.sp,modifier=Modifier.padding(vertical=8.dp))
+                if(selected==2 && preview==null) {
+                    Text("Saved contacts",color=p.ink,fontWeight=FontWeight.Medium,fontSize=13.sp,modifier=Modifier.padding(top=17.dp,bottom=8.dp,start=14.dp))
+                    if(saved.isEmpty()) CardFrame(Modifier.fillMaxWidth()) {Text("No matching saved numbers",color=p.muted,fontSize=13.sp)}
+                    saved.forEach { line ->
+                        CardFrame(Modifier.fillMaxWidth().padding(bottom=4.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                CircleBadge(line.name.take(1).uppercase(),p.badgeInk,p.badge)
+                                Column(Modifier.weight(1f).padding(start=14.dp)) {Text(line.name,color=p.ink,fontWeight=FontWeight.Medium);Text(line.number,color=p.muted,fontSize=12.sp)}
+                                GlyphButton("phone","Review number",{onUseNumber(line.number)},p.badgeInk)
+                            }
+                        }
+                    }
+                } else if(calls.isNotEmpty()) {
+                    calls.groupBy{it.group}.forEach { (group,entries)->
+                        Text(group,color=p.ink,fontWeight=FontWeight.Medium,fontSize=13.sp,
+                            modifier=Modifier.padding(start=14.dp,top=17.dp,bottom=8.dp).semantics{heading()})
+                        entries.forEach { entry ->
+                            CallCard(entry,onUseNumber,onSaveNumber,{panel="block"})
+                            Spacer(Modifier.height(3.dp))
+                        }
+                    }
+                } else {
+                    Text(if(query.isNotBlank()) "Search results" else filters[selected],color=p.ink,fontWeight=FontWeight.Medium,fontSize=13.sp,
+                        modifier=Modifier.padding(start=14.dp,top=17.dp,bottom=8.dp).semantics{heading()})
+                    CardFrame(Modifier.fillMaxWidth()) {
+                        val title=when {
+                            query.isNotBlank() -> "No matching calls"
+                            selected==3 -> "Spam classification unavailable"
+                            source!=null && selected in 0..2 -> "No calls here yet"
+                            selected==5 -> "Voicemail unavailable"
+                            selected==4 -> "Spam protection unavailable"
+                            else -> "Call history unavailable"
+                        }
+                        Text(title,color=p.ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
+                        Spacer(Modifier.height(5.dp))
+                        Text(when {
+                            selected==5 -> "Check voicemail using your carrier’s supported service."
+                            selected==3 || selected==4 -> "No spam classification service is enabled."
+                            source!=null -> "Calls will appear when available."
+                            else -> "Enable call history in phone setup to show supported recent calls. Your saved numbers stay private in Grapsee."
+                        },color=p.muted,fontSize=12.sp)
+                        if(selected==0) TextButton(onClick=onKeypad,contentPadding=PaddingValues(0.dp)) {Text("Open keypad")}
+                        if(query.isNotBlank() && saved.isNotEmpty()) TextButton(onClick={selected=2},contentPadding=PaddingValues(0.dp)) {Text("Show saved contacts")}
+                    }
+                }
+            }
+            Box(Modifier.align(Alignment.BottomEnd).padding(end=14.dp,bottom=14.dp).size(52.dp).shadow(6.dp,CircleShape)
+                .clip(CircleShape).background(Color(0xFF255EE3)).clickable(onClick=onKeypad,role=Role.Button)
+                .semantics {contentDescription="Open keypad"},contentAlignment=Alignment.Center) {
+                PhoneGlyph("keypad",Color.White,Modifier.size(30.dp))
+            }
+        }
+    }
+    if(panel.isNotEmpty()) {
+        PhoneSheet(onDismissRequest={panel=""},title={Text(when(panel){"menu"->"Phone";"profile"->"Your phone";"block"->"Block or report";else->"Voice search"})},
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    when(panel) {
+                        "menu" -> {
+                            Text("Local-first phone tools")
+                            TextButton(onClick={panel="";onContacts()}) {Text("Saved contacts")}
+                            TextButton(onClick={panel="";onKeypad()}) {Text("Keypad")}
+                            if(requestDefault!=null && !isDefault) TextButton(onClick={panel="";requestDefault()}) {Text("Set as default phone")}
+                        }
+                        "profile" -> {
+                            Text("No account is required. Saved numbers are kept on this device.")
+                            if(readiness?.canReadHistory==true) stopHistory?.let {
+                                TextButton(onClick={panel="";it()}) { Text("Turn off call history") }
+                            }
+                        }
+                        "block" -> Text("Blocking or reporting is not connected to a supported service. No number has been reported or blocked.")
+                        else -> Text("Voice search is not enabled. Type a name or number to search.")
+                    }
+                }
+            },confirmButton={TextButton(onClick={panel=""}){Text("Close")}})
+    }
+}
+
+@Composable private fun CallCard(entry:DisplayCall,use:(String)->Unit,save:(String)->Unit,block:()->Unit) {
+    val p=phonePalette()
+    CardFrame(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment=Alignment.Top) {
+            val solid=entry.contact
+            CircleBadge(entry.initials,if(solid) Color.White else p.muted,if(solid) Color(0xFF147BBB) else p.chip,36,if(entry.spam) "spam" else null)
+            Column(Modifier.weight(1f).padding(start=14.dp,end=5.dp)) {
+                Text(entry.title,color=p.ink,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                Row(Modifier.padding(top=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    PhoneGlyph(if(entry.outgoing) "out" else "in",if(entry.spam) p.danger else p.muted,Modifier.size(13.dp))
+                    Text(entry.detail,color=p.muted,fontSize=12.sp)
+                }
+                if(entry.carrier.isNotBlank()) Text(entry.carrier,color=p.muted,fontSize=11.sp,modifier=Modifier.padding(top=5.dp)
+                    .background(p.chip,RoundedCornerShape(5.dp)).padding(horizontal=6.dp,vertical=2.dp))
+            }
+            Box(Modifier.size(36.dp).clip(CircleShape).background(p.badge)
+                .clickable(enabled=DialRules.normalize(entry.number)!=null,role=Role.Button){use(entry.number)}.semantics{contentDescription="Review number"},contentAlignment=Alignment.Center) {
+                PhoneGlyph("phone",p.badgeInk,Modifier.size(22.dp))
+            }
+        }
+        if(entry.actions && DialRules.normalize(entry.number)!=null) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top=12.dp)) {
+                val narrow=maxWidth<310.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale>1.2f
+                @Composable fun actions() {
+                    ActionPill("addperson","Add contact",{save(entry.number)})
+                    ActionPill("block","Block or report",block)
+                }
+                if(narrow) Column(Modifier.padding(start=40.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){actions()}
+                else Row(Modifier.padding(start=50.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)){actions()}
+            }
+        }
+    }
+}
+
+@Composable private fun ActionPill(icon:String,label:String,onClick:()->Unit) {
+    val p=phonePalette()
+    Row(Modifier.clip(CircleShape).border(0.8.dp,p.border,CircleShape)
+        .clickable(role=Role.Button,onClick=onClick).heightIn(min=30.dp).padding(horizontal=10.dp,vertical=4.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        PhoneGlyph(icon,p.muted,Modifier.size(15.dp));Text(label,fontSize=11.sp,color=p.ink)
+    }
+}
+
+@Composable internal fun PhoneSheet(
+    onDismissRequest:()->Unit,title:@Composable ()->Unit,text:@Composable ()->Unit,
+    confirmButton:@Composable ()->Unit,dismissButton:(@Composable ()->Unit)?=null
+) {
+    val p=phonePalette()
+    Dialog(onDismissRequest=onDismissRequest,properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        Surface(modifier=Modifier.widthIn(max=480.dp).fillMaxWidth().padding(horizontal=24.dp),
+            shape=RoundedCornerShape(22.dp),color=p.card,contentColor=p.ink,border=androidx.compose.foundation.BorderStroke(0.8.dp,p.border),shadowElevation=10.dp) {
+            Column(Modifier.padding(20.dp).heightIn(max=480.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                ProvideTextStyle(MaterialTheme.typography.titleLarge.copy(color=p.ink)){title()}
+                ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color=p.muted)){text()}
+                HorizontalDivider(color=p.border)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically) {
+                    dismissButton?.invoke()
+                    confirmButton()
+                }
+            }
+        }
+    }
+}

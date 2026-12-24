@@ -24,6 +24,7 @@ class PhoneHomeTest {
             opened.add(it)
             opened.size == 2 // Reject, accept, reject. These requests never open an Intent.
         } } }
+        ui.onNodeWithTag("phoneTab_2").performClick()
         val field = ui.onNode(hasSetTextAction())
         val localizedDraft = "+১\u202F(২০২) ৫৫৫-০১০০"
         field.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
@@ -83,18 +84,44 @@ class PhoneHomeTest {
     @Test fun happySaveRecallAndRemoveNeverHandOff() {
         val memory = Memory()
         ui.setContent { MaterialTheme { PhoneHome(memory) { error("unexpected handoff") } } }
+        ui.onNodeWithTag("phoneTab_2").performClick()
         ui.onNode(hasSetTextAction()).performTextReplacement("2025550100")
         ui.onNodeWithText("Save number").performScrollTo().performClick()
         ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Repair desk")
         ui.onNodeWithText("Save").performClick()
-        ui.onNodeWithText("Saved").performClick()
+        ui.onNodeWithTag("phoneTab_1").performClick()
         ui.onNodeWithText("Repair desk").assertExists()
         ui.onNodeWithText("Use number").performScrollTo().performClick()
         ui.onNode(hasSetTextAction()).assertTextContains("2025550100")
-        ui.onNodeWithText("Saved").performClick()
+        ui.onNodeWithTag("phoneTab_1").performClick()
         ui.onNodeWithText("Remove").performScrollTo().performClick()
         ui.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
         ui.onNodeWithText("No saved numbers yet").assertExists()
+    }
+    @Test fun homeRequestsDefaultOnlyOnExplicitTap() {
+        var requests=0
+        ui.setContent { PhoneTheme { PhoneHome(Memory(),readiness=DialerReadiness(),
+            requestRole={requests++}) { error("No call expected") } } }
+        ui.onNodeWithText("Choose Grapsee as your phone app").assertExists()
+        ui.onNodeWithText("Yesterday").assertDoesNotExist()
+        ui.runOnIdle { assertEquals(0,requests) }
+        ui.onNodeWithText("Set as default phone").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(1,requests) }
+    }
+    @Test fun roleHeldReviewDoesNotDialUntilConfirmed() {
+        val calls=mutableListOf<String>()
+        ui.setContent { PhoneTheme { PhoneHome(Memory(),
+            readiness=DialerReadiness(true,true,true,true,false),
+            directCall={ calls.add(it); true }) { error("No system handoff expected") } } }
+        ui.onNodeWithTag("phoneTab_2").performClick()
+        ui.onNode(hasSetTextAction()).performTextReplacement("+12025550100")
+        ui.onNodeWithText("Review call").performScrollTo().performClick()
+        ui.runOnIdle { assertTrue(calls.isEmpty()) }
+        ui.onNodeWithText("Cancel").performClick()
+        ui.runOnIdle { assertTrue(calls.isEmpty()) }
+        ui.onNodeWithText("Review call").performScrollTo().performClick()
+        ui.onNodeWithText("Call number").performClick()
+        ui.runOnIdle { assertEquals(listOf("+12025550100"),calls) }
     }
     private fun assertPoliteStatus(message: String) {
         val status = ui.onNode(hasText(message) and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion),
