@@ -643,6 +643,21 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     val voicemail=voicemailLine?.voicemail?.takeIf{DialRules.normalize(it)==it}
     BackHandler(enabled=toolsPage.isNotEmpty() || detailNumber!=null || contactNumber!=null || showingSearch || showingRecents || showingFavorites) {
         when {
+            toolsPage=="voicemail" && voicemailDetail->voicemailDetail=false
+            toolsPage.isNotBlank()->closeTool()
+            detailNumber!=null->detailNumber=null
+            contactNumber!=null->contactNumber=null
+            showingSearch->showingSearch=false
+            showingRecents->showingRecents=false
+            else->showingFavorites=false
+        }
+    }
+    val currentDetail=nativeCalls?.firstOrNull{it.number==detailNumber}?.let { entry ->
+        lines.firstOrNull{it.number==entry.number}?.let { local -> entry.copy(title=local.name,initials=local.name.take(1).uppercase(),contact=true) } ?: entry
+    }
+    val currentContact=lines.firstOrNull{it.number==contactNumber}
+    Scaffold(containerColor=palette.page,bottomBar={if(detailNumber==null && contactNumber==null && !showingSearch && (toolsPage.isEmpty() || toolsPage=="voicemail" && !voicemailDetail)) PhoneNavigation(tab,::goTo)}) { insets ->
+        when {
             toolsPage=="settings"->PhoneSettings(readiness,availableLines,localProfile,
                 onOpen={pushTool(it)},onMyCard={goTo(1)},onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
             toolsPage=="recordings"->PhoneRecordings(onBack=::closeTool,onHistory=::openRecents,
@@ -661,21 +676,6 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                     if(readiness!=null)PhoneSetupCard(readiness,roleStatus,requestRole,requestCalling,requestHistory,
                         requestNotifications,requestFullScreen,requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp)
                 })
-            toolsPage=="voicemail" && voicemailDetail->voicemailDetail=false
-            toolsPage.isNotBlank()->closeTool()
-            detailNumber!=null->detailNumber=null
-            contactNumber!=null->contactNumber=null
-            showingSearch->showingSearch=false
-            showingRecents->showingRecents=false
-            else->showingFavorites=false
-        }
-    }
-    val currentDetail=nativeCalls?.firstOrNull{it.number==detailNumber}?.let { entry ->
-        lines.firstOrNull{it.number==entry.number}?.let { local -> entry.copy(title=local.name,initials=local.name.take(1).uppercase(),contact=true) } ?: entry
-    }
-    val currentContact=lines.firstOrNull{it.number==contactNumber}
-    Scaffold(containerColor=palette.page,bottomBar={if(detailNumber==null && contactNumber==null && !showingSearch && (toolsPage.isEmpty() || toolsPage=="voicemail" && !voicemailDetail)) PhoneNavigation(tab,::goTo)}) { insets ->
-        when {
             toolsPage=="voicemail"->PhoneVoicemail(
                 lines=availableLines,history=nativeCalls,saved=lines,ready=readiness?.isDefault==true && readiness.canCall,
                 detail=voicemailDetail,onDetail={voicemailDetail=it},onBack=::closeTool,
