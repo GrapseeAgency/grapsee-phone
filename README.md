@@ -20,3 +20,5 @@ The keypad accepts 1–15 digits, an optional leading plus, and ordinary visual 
 | iOS | Swift, SwiftUI | iOS 16 |
 
 [Build and test](docs/build.md) · [Privacy and data](docs/privacy.md) · [Design and platform boundaries](docs/product.md) · [Verification record](docs/verification.md)
+
+Advanced Settings, SIM & Network, the Settings blocklist, SIP capability and About expose real local actions and platform boundaries. Explicit user-selected history CSV and nonpersonal settings summary export are available on Android; the confirmed local reset does not change saved contacts, flags, system call history or blocking/carrier rules. iPhone supports nonpersonal local settings export only. There is no SIP engine, credential storage or automatic redial. About shows the installed app version and actual Android capabilities, not a fictitious release, registration or certification.

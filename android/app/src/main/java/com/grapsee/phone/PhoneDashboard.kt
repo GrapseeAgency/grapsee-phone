@@ -65,7 +65,7 @@ private val LocalPhonePaletteOverride=staticCompositionLocalOf<PhonePalette?>{nu
  * from the active surface. */
 internal fun measuredSettingsPalette(base:PhonePalette,route:String,dark:Boolean):PhonePalette =
     if(dark)base else base.copy(
-        page=when(route){"settings"->Color(0xFFF8F7F3);"recordings"->Color(0xFFF7F6F2);else->Color(0xFFFAF8F4)},
+        page=when(route){"settings","sim-network","advanced","blocked-settings"->Color(0xFFF8F7F3);"recordings"->Color(0xFFF7F6F2);else->Color(0xFFFAF8F4)},
         card=if(route=="settings"||route=="recordings")Color(0xFFFDFBF7) else Color(0xFFFEFDF9),
         chip=Color(0xFFF1EEE7),border=Color(0xFFDDD7CA),ink=Color(0xFF161B27),
         muted=Color(0xFF62594E),accent=Color(0xFF265DDA)

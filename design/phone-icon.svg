@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="1024" height="1024">
+  <title>Grapsee Phone</title>
+  <rect width="48" height="48" fill="#EEF3FC"/>
+  <path d="M10 1 H38 Q47 1 47 10 V38 Q47 47 38 47 H10 Q1 47 1 38 V10 Q1 1 10 1Z" fill="#EEF3FC" stroke="#A7BAE0" stroke-width=".7"/>
+  <path d="M25 9 H37 V21 L30 28 M25 15 H31 V23 M10 29 V37 L18 41 M13 25 L8 30" fill="none" stroke="#9BB3DF" stroke-width="1.6" stroke-linecap="round"/>
+  <g fill="#82A1D5"><circle cx="25" cy="9" r="2.5"/><circle cx="37" cy="9" r="2.5"/><circle cx="37" cy="21" r="2.5"/><circle cx="31" cy="15" r="2"/><circle cx="10" cy="29" r="2.2"/><circle cx="18" cy="41" r="2.2"/></g>
+  <path d="M12 10 Q15 8 17 11 L22 18 Q23 20 21 21 L19 23 Q22 28 27 31 L30 28 Q32 27 34 29 L40 34 Q42 36 39 39 L36 41 Q32 43 25 39 Q12 31 8 18 Q7 13 12 10 Z" fill="#527CCB" stroke="#234786" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

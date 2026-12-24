@@ -84,6 +84,12 @@ assert 'MediaRecorder(' not in recordings and 'AudioRecord(' not in recordings
 assert 'PhoneSettingsTheme(toolsPage)' in android
 assert android.index('Scaffold(containerColor=palette.page') < android.index('PhoneSettingsTheme(toolsPage)')
 assert 'measuredSettingsPalette' in dashboard and '0xFFF8F7F3' in dashboard and '0xFFFAF8F4' in dashboard
+assert all(entry in android for entry in ('PhoneAdvancedSettings(', 'PhoneSipSettings(', 'PhoneAbout(', 'PhoneSimNetwork(', 'settingsStyle=true'))
+assert 'ActivityResultContracts.CreateDocument("text/csv")' in android and 'ActivityResultContracts.CreateDocument("application/json")' in android
+assert 'history&&!wantsHistory()' in android and 'phoneHistoryCsv(nativeCalls)' in android
+export=data('android/app/src/main/java/com/grapsee/phone/PhoneExport.kt')
+assert 'rows.take(200)' in export and 'DialRules.normalize(it)==it' in export
+assert all(forbidden not in export for forbidden in ('PhoneHistory.read(', 'ContentResolver','row.title','row.carrier'))
 assert 'FavoriteStore(applicationContext)' in android and 'PhoneRole.availableLines(this@MainActivity)' in android
 assert 'Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)' in android and 'SEND_SMS' not in android
 assert 'Calls.DURATION' in history and 'timestampMillis' in history

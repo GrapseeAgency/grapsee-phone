@@ -38,6 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -57,6 +60,53 @@ class MainActivity : ComponentActivity() {
     private var seed by mutableStateOf<String?>(null)
     private var seedVersion by mutableIntStateOf(0)
     private var roleStatus by mutableStateOf("")
+    private var exportFeedback by mutableStateOf("")
+    private var pendingHistoryExport:String?=null
+    private var pendingSettingsExport:String?=null
+    private val exportScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private val historyDocument=registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")){ uri->
+        val payload=pendingHistoryExport;pendingHistoryExport=null
+        writeExport(uri,payload,history=true)
+    }
+    private val settingsDocument=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){ uri->
+        val payload=pendingSettingsExport;pendingSettingsExport=null
+        writeExport(uri,payload,history=false)
+    }
+
+    private fun requestHistoryExport(csv:String){
+        if(!wantsHistory()||csv.length>64000){exportFeedback="Call history export unavailable.";return}
+        if(pendingHistoryExport!=null||pendingSettingsExport!=null)return
+        pendingHistoryExport=csv
+        runCatching{historyDocument.launch("grapsee-phone-call-history.csv")}.onFailure{
+            pendingHistoryExport=null;exportFeedback="No compatible document picker is available."
+        }
+    }
+    private fun requestSettingsExport(json:String){
+        if(json.length>4096||pendingHistoryExport!=null||pendingSettingsExport!=null)return
+        pendingSettingsExport=json
+        runCatching{settingsDocument.launch("grapsee-phone-local-settings.json")}.onFailure{
+            pendingSettingsExport=null;exportFeedback="No compatible document picker is available."
+        }
+    }
+    private fun writeExport(uri:Uri?,payload:String?,history:Boolean){
+        if(uri==null){exportFeedback="Export canceled.";return}
+        if(payload==null||uri.scheme!="content"||(history&&!wantsHistory())){
+            exportFeedback="Export unavailable; no content was written.";return
+        }
+        exportScope.launch{
+            val saved=withContext(Dispatchers.IO){runCatching{
+                // Opening a selected URI can truncate an existing destination, so check
+                // both before opening and immediately before writing the snapshot.
+                if(history&&!wantsHistory())return@runCatching false
+                contentResolver.openOutputStream(uri,"wt")?.use{stream->
+                    if(history&&!wantsHistory())return@runCatching false
+                    stream.write(payload.toByteArray(Charsets.UTF_8))
+                    true
+                }?:false
+            }.getOrDefault(false)}
+            exportFeedback=if(saved)"File saved to your chosen location."else"Export could not be completed."
+        }
+    }
     private var active = false
     private var historyObserver: AutoCloseable? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -222,6 +272,11 @@ class MainActivity : ComponentActivity() {
         handler.postDelayed(refreshWhileVisible,2000L)
     }
 
+    override fun onDestroy(){
+        pendingHistoryExport=null;pendingSettingsExport=null;exportScope.cancel()
+        super.onDestroy()
+    }
+
     override fun onPause() {
         active=false
         handler.removeCallbacks(refreshWhileVisible)
@@ -278,6 +333,7 @@ class MainActivity : ComponentActivity() {
                     availableLines=if(state.isDefault && state.canCall) callLines else emptyList(),
                     messageDraft=::openMessageDraft,emailDraft=::openEmailDraft,calendarDraft=::openBirthdayDraft,shareContact=::openContactShare,
                     returnToCall=if(TelecomCallActivity.hasCalls(this)) ({ TelecomCallActivity.openCurrent(this); Unit }) else null,
+                    exportHistory=::requestHistoryExport,exportSettings=::requestSettingsExport,exportFeedback=exportFeedback,
                     directLineCall={n,account->PhoneRole.placeReviewedCall(this,n,account)},
                     directCall={ number -> PhoneRole.placeReviewedCall(this,number) }
                 ) { number ->
@@ -306,7 +362,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     nativeCalls: List<DisplayCall>? = null, historyLoading:Boolean=false,roleStatus:String="", inboundDraft: String? = null, inboundVersion: Int = 0,
     availableLines:List<AvailableLine> = emptyList(), messageDraft:((String)->Boolean)?=null,
     emailDraft:((String)->Boolean)?=null,calendarDraft:((String,String)->Boolean)?=null,shareContact:((SavedLine,ContactMeta)->Boolean)?=null,
-    returnToCall:(()->Unit)?=null,
+    returnToCall:(()->Unit)?=null,exportHistory:((String)->Unit)?=null,exportSettings:((String)->Unit)?=null,exportFeedback:String="",
     directLineCall:((String,PhoneAccountHandle)->Boolean)?=null,
     directCall: ((String) -> Boolean)? = null, handoff: (String) -> Boolean) {
     var number by rememberSaveable { mutableStateOf("") }
@@ -337,6 +393,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     var interaction by remember { mutableStateOf(PhoneInteractionState()) }
     var interactionReady by remember { mutableStateOf(interactionStore==null) }
     var interactionBusy by remember { mutableStateOf(false) }
+    var resetBusy by remember { mutableStateOf(false) }
     var voicemailDetail by rememberSaveable { mutableStateOf(false) }
     var safetyNumber by remember { mutableStateOf("") }
     var reviewedLine by rememberSaveable { mutableStateOf<PhoneAccountHandle?>(null) }
@@ -363,12 +420,41 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         result.onSuccess{interaction=it;interactionReady=true}.onFailure{warning="Local interaction preferences unavailable."}
     }
     fun changeInteraction(next:PhoneInteractionState){
-        if(!interactionReady||interactionBusy){warning="Interaction settings unavailable or saving.";return}
+        if(!interactionReady||interactionBusy||resetBusy){warning="Interaction settings unavailable or saving.";return}
         interactionBusy=true
         scope.launch{
             val ok=withContext(Dispatchers.IO){runCatching{interactionStore?.write(next)?:true}.getOrDefault(false)}
             if(ok){interaction=next;warning=""}else warning="Could not save interaction settings."
             interactionBusy=false
+        }
+    }
+    fun resetLocalSettings(){
+        if(resetBusy||routingBusy||interactionBusy||!routingReady||!interactionReady){warning="Preferences are not ready to reset.";return}
+        resetBusy=true
+        scope.launch{
+            val reset=withContext(Dispatchers.IO){
+                val routes=runCatching{routingStore?.write(PhoneRoutingState())?:true}.getOrDefault(false)
+                val interactions=runCatching{interactionStore?.write(PhoneInteractionState())?:true}.getOrDefault(false)
+                val replies=runCatching{QuickReplyStore(flagContext).write(QuickReplyState())}.getOrDefault(false)
+                val flags=runCatching{LocalSpamWarnings(flagContext).setEnabled(true)}.getOrDefault(false)
+                listOf(routes,interactions,replies,flags)
+            }
+            if(reset[0])routing=PhoneRoutingState()
+            if(reset[1])interaction=PhoneInteractionState()
+            warning=if(reset.all{it})"Local preferences reset. Contacts, notes, call history, blocklist and system settings unchanged." else
+                "Some local preferences could not be reset. Saved data and system settings were not changed."
+            resetBusy=false
+        }
+    }
+    fun exportLocalSettings(){
+        if(!routingReady||!interactionReady||routingBusy||interactionBusy||resetBusy){warning="Preferences are not ready to export.";return}
+        val routes=routing;val interactions=interaction
+        scope.launch{
+            val payload=withContext(Dispatchers.IO){runCatching{
+                phoneSettingsJson(routes,interactions,QuickReplyStore(flagContext).read(),LocalSpamWarnings(flagContext).isEnabled())
+            }.getOrNull()}
+            if(payload==null||exportSettings==null)warning="Local settings export unavailable."
+            else exportSettings.invoke(payload)
         }
     }
     val editorFocus = remember { FocusRequester() }
@@ -454,7 +540,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         result.onSuccess{routing=it;routingReady=true}.onFailure{warning="Calling line preferences could not be loaded."}
     }
     fun changeRouting(next:PhoneRoutingState) {
-        if(!routingReady || routingBusy) {warning="Calling line preferences are unavailable or saving.";return}
+        if(!routingReady || routingBusy || resetBusy) {warning="Calling line preferences are unavailable or saving.";return}
         routingBusy=true
         val safe=next.reconcile(lines)
         scope.launch {
@@ -658,10 +744,10 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     val currentContact=lines.firstOrNull{it.number==contactNumber}
     Scaffold(containerColor=palette.page,bottomBar={if(detailNumber==null && contactNumber==null && !showingSearch && (toolsPage.isEmpty() || toolsPage=="voicemail" && !voicemailDetail)) PhoneNavigation(tab,::goTo)}) { insets ->
         when {
-            toolsPage in setOf("settings","recordings","forwarding","wifi","quick","sounds","accessibility","spam-settings","about","diagnostics")->PhoneSettingsTheme(toolsPage){
+            toolsPage in setOf("settings","recordings","forwarding","wifi","quick","sounds","accessibility","spam-settings","about","diagnostics","advanced","sim-network","sip","blocked-settings")->PhoneSettingsTheme(toolsPage){
                 when {
                     toolsPage=="settings"->PhoneSettings(readiness,availableLines,localProfile,
-                        onOpen={pushTool(it)},onMyCard={goTo(1)},onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+                        onOpen={route->pushTool(if(route=="blocked")"blocked-settings" else route)},onMyCard={goTo(1)},onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
                     toolsPage=="recordings"->PhoneRecordings(onBack=::closeTool,onHistory=::openRecents,
                         modifier=Modifier.fillMaxSize().padding(insets).imePadding())
                     toolsPage=="forwarding"->PhoneForwardingSettings(availableLines,::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
@@ -670,9 +756,24 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                     toolsPage=="sounds"||toolsPage=="accessibility"->PhoneAudioAccessibility(accessibility=toolsPage=="accessibility",
                         state=interaction,onChange=::changeInteraction,onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding(),
                         warning=if(!interactionReady)"Local interaction settings unavailable." else warning)
-                    toolsPage=="spam-settings"->PhoneSpamSettings(onBack=::closeTool,onOpenBlocked={pushTool("blocked")},
+                    toolsPage=="spam-settings"->PhoneSpamSettings(onBack=::closeTool,onOpenBlocked={pushTool("blocked-settings")},
                         onOpenManualFlags={pushTool("safety")},history=nativeCalls,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
-                    toolsPage=="about"||toolsPage=="diagnostics"->PhoneAboutDiagnostics(diagnostics=toolsPage=="diagnostics",
+                    toolsPage=="about"->PhoneAbout(onBack=::closeTool,onDiagnostics={pushTool("diagnostics")},modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+                    toolsPage=="advanced"->PhoneAdvancedSettings(historyAvailable=readiness?.canReadHistory==true&&nativeCalls!=null&&exportHistory!=null,
+                        historyCount=nativeCalls?.size?:0,onBack=::closeTool,onSip={pushTool("sip")},onSimNetwork={pushTool("sim-network")},
+                        onDiagnostics={pushTool("diagnostics")},onExportHistory={
+                            if(readiness?.canReadHistory==true&&nativeCalls!=null)exportHistory?.invoke(phoneHistoryCsv(nativeCalls))
+                            else warning="Call history export unavailable."
+                        },onExportSettings=::exportLocalSettings,onReset=::resetLocalSettings,resetBusy=resetBusy,
+                        feedback=listOf(warning,exportFeedback).filter{it.isNotBlank()}.joinToString("\n"),
+                        modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+                    toolsPage=="sim-network"->PhoneSimNetwork(availableLines,routing,readiness?.isDefault==true&&readiness.canCall,
+                        onCallingLines={pushTool("lines")},onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding(),warning=warning)
+                    toolsPage=="sip"->PhoneSipSettings(
+                        routingLabel=if(routing.defaultLineKey.isBlank())"Ask every time" else availableLines.firstOrNull{it.contactKey()==routing.defaultLineKey}?.label?:"Previously selected line unavailable",
+                        onBack=::closeTool,onRouting={pushTool("lines")},modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+                    toolsPage=="blocked-settings"->PhoneBlockedNumbers(onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding(),initialNumber=safetyNumber,saved=lines,settingsStyle=true)
+                    toolsPage=="diagnostics"->PhoneAboutDiagnostics(diagnostics=true,
                         readiness=readiness,lineCount=availableLines.size,onBack=::closeTool,onSettings={requestRoleInfo?.invoke()},
                         modifier=Modifier.fillMaxSize().padding(insets).imePadding(),setup={
                             if(readiness!=null)PhoneSetupCard(readiness,roleStatus,requestRole,requestCalling,requestHistory,
@@ -689,7 +790,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                 onSettings={pushTool("lines")},modifier=Modifier.fillMaxSize().padding(insets).imePadding())
             toolsPage=="lines"->PhoneCallingLines(availableLines,lines,contactMeta,routing,
                 readiness?.isDefault==true && readiness.canCall,onChange=::changeRouting,onSaveMeta=::saveContactMeta,
-                onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding(),
+                onBack=::closeTool,onNetworkSettings={if(toolsTrail.lastOrNull()=="sim-network")closeTool() else pushTool("sim-network")},modifier=Modifier.fillMaxSize().padding(insets).imePadding(),
                 warning=if(!routingReady)"Calling line preferences unavailable." else warning)
             toolsPage=="blocked"->PhoneBlockedNumbers(onBack=::closeTool,
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),initialNumber=safetyNumber,saved=lines)

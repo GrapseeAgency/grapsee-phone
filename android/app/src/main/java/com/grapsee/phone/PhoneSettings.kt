@@ -49,7 +49,7 @@ internal val phoneSettingEntries=listOf(
     PhoneSettingEntry("SOUNDS & INTERFACE","accessibility","Accessibility","Dialpad accessibility and system hearing options","accessibility"),
     PhoneSettingEntry("SOUNDS & INTERFACE","quick","Quick Responses & Gestures","Edit quick text replies and incoming gestures","palette"),
     PhoneSettingEntry("ABOUT","about","About Grapsee Phone","Version and capabilities","info"),
-    PhoneSettingEntry("ABOUT","diagnostics","Advanced / Diagnostics","Phone role, permissions and local app status","gear")
+    PhoneSettingEntry("ABOUT","advanced","Advanced / Diagnostics","Phone role, permissions and local app status","gear")
 )
 internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
     phoneSettingEntries.filter { query.trim().let{q->q.isEmpty()||it.title.contains(q,true)||it.summary.contains(q,true)||it.section.contains(q,true)} }
@@ -115,6 +115,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                 Text(if(readiness?.isDefault==true)"Grapsee is your default Phone app." else "Choose Grapsee as your default Phone app in Android if you want supported system calls.")
                 TextButton(onClick={sheet="";onMyCard()}){Text("Open local My Card")}
                 TextButton(onClick={sheet="";onOpen("diagnostics")}){Text("Phone role & permissions")}
+                TextButton(onClick={sheet="";onOpen("sim-network")}){Text("SIM & Network")}
             }else Text("Calling, network and accessibility options are supplied by Grapsee or Android where supported. System/carrier-controlled features are clearly marked. No setting is changed simply by opening this page.")
         }},confirmButton={TextButton(onClick={sheet=""}){Text("Close")}})
 }

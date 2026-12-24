@@ -91,10 +91,10 @@ if xcodebuild -project "$repo/ios/GrapseePhone.xcodeproj" -scheme GrapseePhone \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test >"$visual/test.log" 2>&1; then
   if xcrun xcresulttool export attachments --path "$work/PhoneVisual.xcresult" --output-path "$visual/screenshots" >>"$visual/test.log" 2>&1; then
     count=$(find "$visual/screenshots" -type f -iname '*.png' | wc -l | tr -d ' ')
-    if [[ "$count" -ge 17 ]]; then
+    if [[ "$count" -ge 22 ]]; then
       printf 'PASS: %s iPhone capability-screen attachments; system cellular call surfaces remain unavailable.\n' "$count" > "$visual/status.txt"
     else
-      printf 'INCOMPLETE: expected at least 17 native screenshot attachments, got %s.\n' "$count" > "$visual/status.txt"
+      printf 'INCOMPLETE: expected at least 22 native screenshot attachments, got %s.\n' "$count" > "$visual/status.txt"
     fi
   else
     printf 'INCOMPLETE: simulator test succeeded but screenshot export unavailable.\n' > "$visual/status.txt"

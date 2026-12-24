@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable internal fun PhoneBlockedNumbers(
-    onBack:()->Unit,modifier:Modifier=Modifier,initialNumber:String="",saved:List<SavedLine> = emptyList()
+    onBack:()->Unit,modifier:Modifier=Modifier,initialNumber:String="",saved:List<SavedLine> = emptyList(),settingsStyle:Boolean=false
 ){
     val p=phonePalette();val context=LocalContext.current
     val store=remember(context.applicationContext){PhoneBlockStore(context.applicationContext)}
@@ -44,6 +44,7 @@ import kotlinx.coroutines.withContext
     var ready by remember{mutableStateOf(false)}
     var loading by remember{mutableStateOf(true)}
     var query by remember{mutableStateOf("")}
+    var searching by remember{mutableStateOf(false)}
     var draft by remember(initialNumber){mutableStateOf(initialNumber)}
     var panel by remember(initialNumber){mutableStateOf(if(initialNumber.isNotBlank())"add" else "")}
     var selected by remember{mutableStateOf<SystemBlockedNumber?>(null)}
@@ -57,7 +58,11 @@ import kotlinx.coroutines.withContext
     }
     LaunchedEffect(store){reload();while(true){delay(2000);val available=withContext(Dispatchers.IO){store.available()};if(ready&&!available){ready=false;rows=emptyList();panel="";notice="System blocklist access was removed."}else if(!ready&&available&&!busy)reload()}}
     fun openAdd(){if(ready){draft="";panel="add"}else panel="help"}
-    Column(modifier.fillMaxSize().background(p.page)){
+    if(settingsStyle)BlockedSettingsSurface(
+        rows,ready,loading,saved,query,searching,notice,
+        onBack,{openAdd()},{panel="options"},{query=it.take(100)},{searching=false;query=""},
+        {row->selected=row;panel="remove"},modifier
+    ) else Column(modifier.fillMaxSize().background(p.page)){
         SafetyHeader("Blocked Numbers",onBack,"plus",{openAdd()},{panel="help"})
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
             SafetyCard {
@@ -114,7 +119,7 @@ import kotlinx.coroutines.withContext
         }}}
     }
     if(panel.isNotBlank())PhoneSheet(
-        onDismissRequest={if(!busy)panel=""},title={Text(when(panel){"add"->"Add a blocked number";"confirm"->"Block this number?";"remove"->"Unblock number?";else->"About blocking"})},
+        onDismissRequest={if(!busy)panel=""},title={Text(when(panel){"add"->"Add a blocked number";"confirm"->"Block this number?";"remove"->"Unblock number?";"options"->"Blocked numbers";else->"About blocking"})},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             when(panel){
                 "add"->{OutlinedTextField(draft,{draft=it.take(80)},singleLine=true,label={Text("Phone number")},enabled=!busy)
@@ -124,6 +129,10 @@ import kotlinx.coroutines.withContext
                 }
                 "confirm"->Text("Block "+(BlockNumberRules.normalized(draft)?:"this number")+" in Android? Calls and messages may be affected. Emergency numbers are excluded.")
                 "remove"->Text("Remove "+(selected?.number?:"this number")+" from Android's blocklist?")
+                "options"->{
+                    TextButton(onClick={searching=true;panel=""}){Text("Search blocked list")}
+                    TextButton(onClick={panel="help"}){Text("About blocking")}
+                }
                 else->Text("Only the default Phone app can manage Android's supported blocklist for this user. Automatic spam, private and unknown-caller rules are not implemented. No emergency handling is changed.")
             }
         }},
@@ -142,6 +151,85 @@ import kotlinx.coroutines.withContext
         }){Text(when(panel){"add"->"Review";"confirm"->"Block";"remove"->"Unblock";else->"Close"})}},
         dismissButton={if(panel!="help")TextButton(enabled=!busy,onClick={panel=""}){Text("Cancel")}}
     )
+}
+
+/** Settings entry point has its own reference layout; the Home list above retains its actions. */
+@Composable private fun BlockedSettingsSurface(
+    rows:List<SystemBlockedNumber>,ready:Boolean,loading:Boolean,saved:List<SavedLine>,
+    query:String,searching:Boolean,notice:String,
+    onBack:()->Unit,onAdd:()->Unit,onMore:()->Unit,onQuery:(String)->Unit,onCloseSearch:()->Unit,
+    onRemove:(SystemBlockedNumber)->Unit,modifier:Modifier
+){
+    val p=phonePalette()
+    Column(modifier.fillMaxSize().background(p.page)){
+        Row(Modifier.fillMaxWidth().heightIn(min=57.dp).padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
+            IconButton(onClick=onBack,modifier=Modifier.size(48.dp).semantics{contentDescription="Back"}){PhoneGlyph("back",p.muted,Modifier.size(22.dp))}
+            Text("Blocked Numbers",Modifier.weight(1f),fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
+            IconButton(onClick=onAdd,modifier=Modifier.size(44.dp).semantics{contentDescription="Add number"}){SafetyGlyph("circlePlus",p.muted,Modifier.size(22.dp))}
+            IconButton(onClick=onMore,modifier=Modifier.size(40.dp).semantics{contentDescription="More options"}){PhoneGlyph("overflow",p.muted,Modifier.size(20.dp))}
+        }
+        NetworkBody(Modifier.weight(1f)){
+            NetworkSection("GLOBAL BLOCKING RULES",top=2)
+            NetworkCard{
+                BlockedSettingRule("Unknown Callers","Automatic blocking of unidentified callers is unavailable.")
+                NetworkDivider()
+                BlockedSettingRule("Block Messages Too","Android may also block messages from numbers on its system blocklist. No SMS filtering control here.")
+            }
+            NetworkSection("BLOCKED LIST"+if(ready&&!loading)" (${rows.size})" else "")
+            if(searching){
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(p.card).border(0.7.dp,p.border,RoundedCornerShape(9.dp)).padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+                    SafetyGlyph("search",p.muted,Modifier.size(16.dp));Spacer(Modifier.width(8.dp))
+                    BasicTextField(query,onQuery,modifier=Modifier.weight(1f),singleLine=true,cursorBrush=SolidColor(p.accent),textStyle=TextStyle(fontSize=12.sp,color=p.ink),decorationBox={inner->Box{if(query.isBlank())Text("Search blocked list…",fontSize=11.sp,color=p.muted);inner()}})
+                    TextButton(onClick=onCloseSearch){Text("Close",fontSize=11.sp)}
+                }
+                Spacer(Modifier.height(7.dp))
+            }
+            NetworkCard{
+                if(loading)Text("Checking Android blocklist…",Modifier.padding(15.dp),fontSize=12.sp,color=p.muted)
+                else if(!ready)Text("System blocklist unavailable",Modifier.padding(15.dp),fontSize=12.sp,color=p.muted)
+                else{
+                    val filtered=rows.filter{r->r.number.contains(query,true)||saved.any{it.number==r.normalized&&it.name.contains(query,true)}}
+                    if(filtered.isEmpty())Text(if(query.isBlank())"No blocked numbers" else "No matching blocked numbers",Modifier.padding(15.dp),fontSize=12.sp,color=p.muted)
+                    filtered.forEachIndexed{i,row->
+                        if(i>0)NetworkDivider()
+                        val name=saved.firstOrNull{it.number==row.normalized}?.name?.takeIf{it.isNotBlank()}
+                        Row(Modifier.fillMaxWidth().heightIn(min=55.dp).padding(horizontal=15.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
+                            Box(Modifier.size(30.dp),contentAlignment=Alignment.Center){
+                                Box(Modifier.fillMaxSize().clip(CircleShape).background(p.chip),contentAlignment=Alignment.Center){
+                                    if(name!=null)Text(name.trim().split(Regex("\\s+")).filter{it.isNotBlank()}.take(2).mapNotNull{it.firstOrNull()?.uppercase()}.joinToString(""),fontSize=12.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium,color=p.muted)
+                                    else SafetyGlyph("blocked",p.muted,Modifier.size(19.dp))
+                                }
+                                Box(Modifier.align(Alignment.BottomEnd).offset(x=2.dp,y=1.dp).size(12.dp).clip(CircleShape).background(p.card),contentAlignment=Alignment.Center){SafetyGlyph("blocked",p.muted,Modifier.size(10.dp))}
+                            }
+                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                Text(name?:row.number,fontSize=12.5.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium,color=p.ink)
+                                Text(if(name!=null)row.number+" · Android blocklist" else "Android system blocklist",fontSize=10.5.sp,lineHeight=13.sp,color=p.muted)
+                            }
+                            Box(Modifier.heightIn(min=40.dp).clickable{onRemove(row)},contentAlignment=Alignment.Center){
+                                Box(Modifier.border(0.75.dp,p.border,RoundedCornerShape(6.dp)).padding(horizontal=9.dp,vertical=5.dp)){
+                                    Text("Unblock",fontSize=10.5.sp,lineHeight=13.sp,fontWeight=FontWeight.Medium,color=p.accent)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if(notice.isNotBlank())Text(notice,Modifier.padding(8.dp),fontSize=11.sp,lineHeight=14.sp,color=p.muted)
+            Spacer(Modifier.weight(1f))
+            NetworkFooter("Local-only privacy · Android stores and manages this blocklist. Calls and messages may be affected. Grapsee does not sync this list or control emergency routing.")
+        }
+    }
+}
+
+@Composable private fun BlockedSettingRule(title:String,detail:String){
+    val p=phonePalette()
+    Row(Modifier.fillMaxWidth().heightIn(min=55.dp).padding(horizontal=15.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+            Text(title,fontSize=12.5.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium,color=p.ink)
+            Text(detail,fontSize=10.5.sp,lineHeight=13.sp,color=p.muted)
+        }
+        NetworkSwitch(false,false,{})
+    }
 }
 
 @Composable internal fun PhoneCallerSafety(
@@ -251,10 +339,12 @@ import kotlinx.coroutines.withContext
     Box(Modifier.heightIn(min=23.dp).clip(shape).border(0.65.dp,p.border,shape).clickable(onClick=action).padding(horizontal=9.dp,vertical=4.dp),contentAlignment=Alignment.Center){Text(text,fontSize=10.5.sp,lineHeight=13.sp,color=p.ink)}
 }
 @Composable private fun SafetyGlyph(name:String,color:Color,modifier:Modifier){
-    if(name !in listOf("shield","warningCircle","warningTriangle","search")){PhoneGlyph(name,color,modifier);return}
+    if(name !in listOf("shield","warningCircle","warningTriangle","search","circlePlus","blocked")){PhoneGlyph(name,color,modifier);return}
     Canvas(modifier){scale(size.width/24f,size.height/24f,pivot=Offset.Zero){
         fun line(x:Float,y:Float,xx:Float,yy:Float)=drawLine(color,Offset(x,y),Offset(xx,yy),1.8f)
         when(name){
+            "circlePlus"->{drawCircle(color,10f,Offset(12f,12f),style=Stroke(1.8f));line(12f,6f,12f,18f);line(6f,12f,18f,12f)}
+            "blocked"->{drawCircle(color,9.5f,Offset(12f,12f),style=Stroke(1.8f));line(5.3f,5.3f,18.7f,18.7f)}
             "search"->{drawCircle(color,6.2f,Offset(10f,10f),style=Stroke(1.8f));line(14f,14f,21f,21f)}
             "warningCircle"->{drawCircle(color,10f,Offset(12f,12f),style=Stroke(1.9f));line(12f,6f,12f,13f);drawCircle(color,1f,Offset(12f,17f))}
             "warningTriangle"->{drawPath(Path().apply{moveTo(12f,2f);lineTo(22f,21f);lineTo(2f,21f);close()},color,style=Stroke(1.8f));line(12f,8f,12f,14f);drawCircle(color,1f,Offset(12f,17.5f))}

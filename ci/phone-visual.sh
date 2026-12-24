@@ -53,7 +53,7 @@ done
 "$adb" -s "$serial" install "$repo/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 timeout 120 "$adb" -s "$serial" shell am instrument -w -e class com.grapsee.phone.PhoneVisualReferenceTest com.grapsee.phone.test/androidx.test.runner.AndroidJUnitRunner | tee "$out/instrumentation.txt"
 grep -q 'OK (1 test)' "$out/instrumentation.txt"
-for capture in 01-home-empty 02-voicemail-inbox-empty 03-voicemail-detail-unavailable 04-calling-lines-empty 05-blocked-numbers-unavailable 06-caller-safety-empty 07-phone-settings 08-call-recordings 09-forwarding 10-quick-responses 11-sounds 12-accessibility 13-wifi-calling 14-spam-settings; do
+for capture in 01-home-empty 02-voicemail-inbox-empty 03-voicemail-detail-unavailable 04-calling-lines-empty 05-blocked-numbers-unavailable 06-caller-safety-empty 07-phone-settings 08-call-recordings 09-forwarding 10-quick-responses 11-sounds 12-accessibility 13-wifi-calling 14-spam-settings 15-settings-blocked 16-sim-network 17-advanced-settings 18-sip-settings 19-about-phone; do
   "$adb" -s "$serial" exec-out run-as com.grapsee.phone cat "cache/phone-visual/$capture.png" > "$out/$capture.png"
   [[ -s "$out/$capture.png" ]]
 done
@@ -61,11 +61,11 @@ python3 - "$out" <<'PY'
 import pathlib,struct,sys
 p=pathlib.Path(sys.argv[1])
 files=list(p.glob('*.png'))
-assert len(files)==14
+assert len(files)==19
 for f in files:
   b=f.read_bytes(); assert b[:8]==b'\x89PNG\r\n\x1a\n' and len(b)>10000
   w,h=struct.unpack('>II',b[16:24]);assert w>=360 and h>=640
   print(f.name,w,h)
 PY
-printf 'PASS: 14 native Android empty/capability screenshots; no live Telecom states or physical-device audit.\n' | tee "$out/status.txt"
+printf 'PASS: 19 native Android empty/capability screenshots; no live Telecom states or physical-device audit.\n' | tee "$out/status.txt"
 done_status=1

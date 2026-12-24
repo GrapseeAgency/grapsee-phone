@@ -9,7 +9,7 @@ class PhoneSettingsTest {
         val entries=phoneSettingsMatches("")
         assertEquals(12,entries.size)
         assertEquals(entries.size,entries.map{it.key}.distinct().size)
-        assertEquals(setOf("lines","forwarding","voicemail","wifi","spam-settings","blocked","recordings","sounds","accessibility","quick","about","diagnostics"),entries.map{it.key}.toSet())
+        assertEquals(setOf("lines","forwarding","voicemail","wifi","spam-settings","blocked","recordings","sounds","accessibility","quick","about","advanced"),entries.map{it.key}.toSet())
     }
     @Test fun searchUsesActualTitleSummaryAndSection(){
         assertEquals(listOf("wifi"),phoneSettingsMatches(" wi-fi ").map{it.key})

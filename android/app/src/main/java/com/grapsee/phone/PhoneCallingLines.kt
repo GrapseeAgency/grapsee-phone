@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.sp
     availableLines:List<AvailableLine>, saved:List<SavedLine>, metadata:Map<String,ContactMeta>,
     state:PhoneRoutingState, roleReady:Boolean, onChange:(PhoneRoutingState)->Unit,
     onSaveMeta:(String,ContactMeta)->Unit,onBack:()->Unit,
-    modifier:Modifier=Modifier,warning:String=""
+    modifier:Modifier=Modifier,warning:String="",onNetworkSettings:()->Unit={}
 ) {
     val p=phonePalette()
     val accounts=availableLines.associateBy{it.contactKey()}
@@ -153,6 +153,7 @@ import androidx.compose.ui.unit.sp
                 }
                 "info"-> Text("Available accounts are supplied by Android Telecom. Grapsee cannot verify whether a line is a physical SIM or eSIM, its phone number, primary data status, signal strength or roaming with the available access. Android makes the final call routing decision.")
                 else->{
+                    TextButton(onClick={panel="";onNetworkSettings()}){Text("SIM & Network")}
                     TextButton(onClick={onChange(state.copy(defaultLineKey="",workLineKey="",rememberPerContact=false,remembered=emptyMap()));panel=""}){Text("Reset app routing preferences")}
                     Text("Resetting the app defaults does not remove contact exceptions.")
                 }

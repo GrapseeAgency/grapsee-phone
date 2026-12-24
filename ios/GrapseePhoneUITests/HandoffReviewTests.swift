@@ -158,4 +158,26 @@ final class VisualReferenceTests: XCTestCase {
         assertNoHandoff()
     }
 
+    func testCaptureFiveAdvancedPhoneSettingsPages() {
+        app.buttons["Home"].tap()
+        tapButton("Phone menu")
+        tapButton("Phone Settings")
+        tapButton("Blocked Numbers")
+        capture("Blocked Numbers", "18-Blocked-Numbers-Settings")
+        app.buttons["Back"].tap()
+        tapButton("SIM & Network")
+        capture("SIM & Network", "19-SIM-Network")
+        app.buttons["Back"].tap()
+        tapButton("Advanced / Diagnostics")
+        capture("Advanced Settings", "20-Advanced-Settings")
+        tapButton("SIP / Internet Calling Accounts")
+        capture("SIP & Internet Calling", "21-SIP-Internet-Calling")
+        app.buttons["Back"].tap()
+        app.buttons["Back"].tap()
+        tapButton("About Grapsee Phone")
+        capture("About Grapsee Phone", "22-About-Grapsee-Phone")
+        app.buttons["Back"].tap()
+        assertNoHandoff()
+    }
+
 }

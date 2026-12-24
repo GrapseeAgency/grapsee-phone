@@ -39,6 +39,8 @@ struct PhoneHome: View {
     @State private var settingsSearch = ""
     @State private var settingsSearchVisible = false
     @State private var settingsInfo: String?
+    @State private var resetSettingsConfirm = false
+    @State private var advancedStatus = ""
     @State private var replyEditor = false
     @State private var replyIndex: Int?
     @State private var replyDraft = ""
@@ -202,7 +204,7 @@ struct PhoneHome: View {
             }
             Button("Cancel", role: .cancel) { messageRecipient = nil }
         } message: { _ in Text("The system composer opens. Nothing is sent automatically.") }
-        .accessibilityHidden(addingFavorite || assigning != nil || editingNote || contactEditing || myCardEditing || contactMenu || recentMenu || warningEditor || mailboxEditor || toolInfoPage != nil || replyEditor || settingsInfo != nil)
+        .accessibilityHidden(addingFavorite || assigning != nil || editingNote || contactEditing || myCardEditing || contactMenu || recentMenu || warningEditor || mailboxEditor || toolInfoPage != nil || replyEditor || settingsInfo != nil || resetSettingsConfirm)
         .overlay {
             if addingFavorite { selectionSheet }
             else if let key = assigning { assignmentSheet(key) }
@@ -216,6 +218,7 @@ struct PhoneHome: View {
             else if let info = toolInfoPage { toolInfoSheet(info) }
             else if replyEditor { replyEditSheet }
             else if let info = settingsInfo { settingsInformationSheet(info) }
+            else if resetSettingsConfirm { resetSettingsSheet }
         }
         .confirmationDialog("Open email composer?", isPresented: Binding(get: { emailRecipient != nil }, set: { if !$0 { emailRecipient = nil } }), titleVisibility: .visible, presenting: emailRecipient) { recipient in
             Button("Open Mail") {
@@ -1045,12 +1048,18 @@ struct PhoneHome: View {
         case sounds = "Sounds & Vibration"
         case accessibility = "Accessibility"
         case wifiCalling = "Wi-Fi Calling"
+        case blockingSettings = "Blocked Numbers settings"
+        case simNetwork = "SIM & Network"
+        case advanced = "Advanced Settings"
+        case sip = "SIP & Internet Calling"
+        case about = "About Grapsee Phone"
     }
     private func popTool() {
         if !toolPath.isEmpty { toolPath.removeLast() }
     }
     private func openTool(_ page: PhoneToolPage) {
-        if page == .blocked || page == .spam { warningQuery = "" }
+        if page == .blocked || page == .spam || page == .blockingSettings { warningQuery = "" }
+        if page == .advanced { advancedStatus = "" }
         if page == .quickResponses { replyCopied = false }
         toolPath.append(page)
     }
@@ -1058,7 +1067,7 @@ struct PhoneHome: View {
     // 12pt card radius, 1px outline ≈ 0.58pt, 56pt call controls.
     private var inSettingsTools: Bool {
         guard let page = toolPath.last else { return false }
-        return [.settings, .recordings, .forwarding, .quickResponses, .sounds, .accessibility, .wifiCalling, .spam].contains(page)
+        return [.settings, .recordings, .forwarding, .quickResponses, .sounds, .accessibility, .wifiCalling, .spam, .blockingSettings, .simNetwork, .advanced, .sip, .about].contains(page)
     }
     private var settingsIconColor: Color {
         palette.dark ? palette.muted : Color(red: 77/255.0, green: 65/255.0, blue: 50/255.0)
@@ -1070,7 +1079,7 @@ struct PhoneHome: View {
                     .frame(width: 35, height: 44)
             }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("Back")
             VStack(alignment: .leading, spacing: 2) {
-                Text(page.rawValue).font(.system(size: toolHeaderSize + (inSettingsTools ? 0.5 : 0), weight: .semibold)).foregroundStyle(palette.ink)
+                Text(page == .blockingSettings ? "Blocked Numbers" : page.rawValue).font(.system(size: toolHeaderSize + (inSettingsTools ? 0.5 : 0), weight: .semibold)).foregroundStyle(palette.ink)
                 if page == .recordings {
                     Text("Carrier recordings unavailable").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
                 }
@@ -1083,17 +1092,25 @@ struct PhoneHome: View {
                 Button { beginReplyEdit(nil) } label: {
                     Image(systemName: "plus").font(.system(size: 21)).frame(width: 44, height: 44)
                 }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("Add custom response")
-            } else if page == .blocked {
-                Button { beginWarning() } label: { Image(systemName: "plus").font(.system(size: 21)).frame(width: 44, height: 44) }
+            } else if page == .blocked || page == .blockingSettings {
+                Button { beginWarning() } label: { Image(systemName: page == .blockingSettings ? "plus.circle" : "plus").font(.system(size: 21)).frame(width: 44, height: 44) }
                     .buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("Add local warning")
-            } else if [.sim, .spam, .forwarding, .accessibility, .wifiCalling, .sounds].contains(page) {
-                Button { toolInfoPage = page } label: {
-                    Image(systemName: page == .spam ? "checkmark.shield" : page == .sounds ? "waveform" : "info.circle")
+            } else if page == .sip {
+                Button { settingsInfo = "SIP accounts" } label: {
+                    Image(systemName: "plus").font(.system(size: 21)).frame(width: 44, height: 44)
+                }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("SIP account availability")
+            } else if [.sim, .spam, .forwarding, .accessibility, .wifiCalling, .sounds, .simNetwork, .advanced, .about].contains(page) {
+                Button {
+                    if page == .about { settingsInfo = "Support & Feedback" }
+                    else if page == .advanced { settingsInfo = "Advanced Settings" }
+                    else { toolInfoPage = page }
+                } label: {
+                    Image(systemName: page == .spam ? "checkmark.shield" : page == .sounds ? "waveform" : page == .advanced ? "gearshape" : page == .about ? "questionmark.circle" : "info.circle")
                         .font(.system(size: 21, weight: .regular)).frame(width: 44, height: 44)
                 }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("Availability information")
             }
             if page != .tools {
-                Button { if page == .settings { settingsInfo = "About Grapsee Phone" } else { toolInfoPage = page } } label: {
+                Button { if page == .settings { openTool(.about) } else { toolInfoPage = page } } label: {
                     Image(systemName: page == .settings ? "questionmark.circle" : "ellipsis")
                         .rotationEffect(.degrees(page == .settings ? 0 : 90))
                         .font(.system(size: 19, weight: .semibold)).frame(width: 32, height: 44)
@@ -1559,6 +1576,11 @@ struct PhoneHome: View {
                 case .sounds: soundsPage
                 case .accessibility: accessibilityPage
                 case .wifiCalling: wifiCallingPage
+                case .blockingSettings: blockedSettingsPage
+                case .simNetwork: simNetworkPage
+                case .advanced: advancedSettingsPage
+                case .sip: sipPage
+                case .about: aboutPhonePage
                     }
                 }.padding(.horizontal, 15).padding(.vertical, 8)
                     .frame(maxWidth: inSettingsTools ? 540 : .infinity)
@@ -1714,14 +1736,14 @@ struct PhoneHome: View {
                 }.buttonStyle(.plain).accessibilityLabel("Edit My Card")
             }
             settingsGroup("CALLING & NETWORK", rows: [
-                SettingsEntry(title: "SIM & Calling Line", detail: "Default line and routing availability", icon: "simcard", page: .sim),
+                SettingsEntry(title: "SIM & Network", detail: "System calling line, mobile data and network", icon: "simcard", page: .simNetwork),
                 SettingsEntry(title: "Call Forwarding & Waiting", detail: "Carrier and iPhone settings", icon: "phone.arrow.up.right", page: .forwarding),
                 SettingsEntry(title: "Voicemail & Transcripts", detail: "Carrier voicemail availability", icon: "recordingtape", page: .voicemail),
                 SettingsEntry(title: "Wi-Fi Calling", detail: "System and carrier-controlled", icon: "wifi", page: .wifiCalling)
             ])
             settingsGroup("SECURITY & SPAM", rows: [
                 SettingsEntry(title: "Caller ID & Spam Protection", detail: "System limitations and local warnings", icon: "shield", page: .spam),
-                SettingsEntry(title: "Blocked Numbers", detail: "\(localWarnings.count) local warnings • Device blocking separate", icon: "nosign", page: .blocked),
+                SettingsEntry(title: "Blocked Numbers", detail: "\(localWarnings.count) local warnings • Device blocking separate", icon: "nosign", page: .blockingSettings),
                 SettingsEntry(title: "Call Recordings", detail: "System recording availability", icon: "mic", page: .recordings)
             ])
             settingsGroup("SOUNDS & INTERFACE", rows: [
@@ -1730,8 +1752,8 @@ struct PhoneHome: View {
                 SettingsEntry(title: "Quick Responses", detail: "Edit and copy local reply templates", icon: "message", page: .quickResponses)
             ])
             settingsGroup("ABOUT", rows: [
-                SettingsEntry(title: "About Grapsee Phone", detail: appVersion, icon: "info.circle", page: nil),
-                SettingsEntry(title: "Advanced / Diagnostics", detail: "Local app status; no network logs", icon: "gearshape", page: nil)
+                SettingsEntry(title: "About Grapsee Phone", detail: appVersion, icon: "info.circle", page: .about),
+                SettingsEntry(title: "Advanced / Diagnostics", detail: "Local preferences, SIP availability and diagnostics", icon: "gearshape", page: .advanced)
             ])
             Text("Grapsee Phone • Local-first call preparation").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted).frame(maxWidth: .infinity)
         }
@@ -2013,12 +2035,344 @@ struct PhoneHome: View {
             settingsFooter("Wi-Fi Calling depends on carrier provisioning and iPhone support. Use system Phone settings, not this app, for emergency calling.")
         }
     }
+    // Settings variant: distinct route from the earlier full blocked-number tool.
+    // All artboards are 756×1344; normalized at 390pt: 14.4pt gutters,
+    // 49–55pt rows, 12pt card radius, 0.65pt edges, 30pt icon badge.
+    private var blockedSettingsPage: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            settingsCaption("GLOBAL BLOCKING RULES")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsUnavailableRow("Unknown Callers", description: "Manage incoming caller screening in system Phone settings.", status: "System")
+                    rowDivider()
+                    settingsUnavailableRow("Block Messages Too", description: "This app cannot block or filter SMS.", status: "System")
+                }
+            }
+            settingsCaption("LOCAL NUMBER WARNINGS (\(localWarnings.count))")
+            toolCard {
+                VStack(spacing: 0) {
+                    if localWarnings.isEmpty {
+                        HStack(spacing: 12) {
+                            Image(systemName: "nosign").font(.system(size: 19)).foregroundStyle(settingsIconColor)
+                                .frame(width: 30, height: 30).background(settingsInset, in: Circle())
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("No local warnings yet").font(.system(size: toolBodySize + 1, weight: .medium)).foregroundStyle(palette.ink)
+                                Text("Add a warning for a number you enter.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                            }
+                            Spacer(minLength: 0)
+                        }.padding(14).frame(minHeight: 55)
+                    }
+                    ForEach(localWarnings.keys.sorted(), id: \.self) { number in
+                        HStack(spacing: 12) {
+                            Image(systemName: "nosign").font(.system(size: 18)).foregroundStyle(settingsIconColor)
+                                .frame(width: 30, height: 30).background(settingsInset, in: Circle())
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(number).font(.system(size: toolBodySize + 0.5, weight: .medium)).foregroundStyle(palette.ink)
+                                Text(localWarnings[number] ?? "").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Button("Remove") {
+                                var updated = localWarnings; updated.removeValue(forKey: number)
+                                writeCallingTools(warnings: updated, mailbox: mailboxNumber)
+                            }.font(.system(size: toolCaptionSize + 0.5, weight: .medium)).foregroundStyle(palette.blue)
+                                .padding(.horizontal, 9).padding(.vertical, 6)
+                                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(toolBorder, lineWidth: 0.65) }
+                                .frame(minHeight: 44).buttonStyle(.plain).disabled(!canSave)
+                        }.padding(.horizontal, 14).padding(.vertical, 7).frame(minHeight: 55)
+                        if number != localWarnings.keys.sorted().last { rowDivider() }
+                    }
+                    rowDivider()
+                    settingsRow("Add local warning", "Shown only at outgoing call review", icon: "plus.circle") { beginWarning() }
+                }
+            }
+            settingsFooter("Local-only privacy • These personal warnings do not block callers or messages, sync with Contacts, or change the iPhone system blocklist.")
+            toolPill("Open full warning list", "magnifyingglass") { openTool(.blocked) }
+        }
+    }
+    private var simNetworkPage: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            settingsCaption("SIM CARDS")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsUnavailableRow("SIM / eSIM lines", description: "SIM count, carrier and line numbers cannot be read.", icon: "simcard", status: "Unknown")
+                    rowDivider()
+                    settingsUnavailableRow("Line status", description: "Manage installed lines in Settings > Cellular or Mobile Service.", icon: "simcard", status: "System")
+                }
+            }
+            settingsCaption("DEFAULT CALLING & DATA")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsRow("Default Calling SIM", "System-controlled line selection", icon: "phone") { openTool(.sim) }
+                    rowDivider()
+                    settingsUnavailableRow("Default SMS SIM", description: "Selected in system Messages.", icon: "message", status: "System")
+                    rowDivider()
+                    settingsUnavailableRow("Mobile Data", description: "System cellular subscription settings.", icon: "antenna.radiowaves.left.and.right", status: "System")
+                }
+            }
+            settingsCaption("NETWORK & CARRIER")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsUnavailableRow("Preferred Network Type", description: "Manage in iPhone Cellular settings.", icon: "cellularbars", status: "System")
+                    rowDivider()
+                    settingsUnavailableRow("VoLTE / HD Calls", description: "Network and supported carrier determine availability.", icon: "phone", status: "Unknown")
+                    rowDivider()
+                    settingsUnavailableRow("Data Roaming", description: "iPhone and carrier configuration.", icon: "airplane", status: "System")
+                    rowDivider()
+                    settingsUnavailableRow("Carrier Selection", description: "No mobile network or operator information is inspected.", icon: "antenna.radiowaves.left.and.right", status: "Unknown")
+                }
+            }
+            settingsFooter("Local-only privacy • No SIM profiles, network type, carrier credentials, or roaming status are read or changed by Grapsee Phone.")
+        }
+    }
+    private var deviceArchitecture: String {
+        #if arch(arm64)
+        let architecture = "ARM64"
+        #elseif arch(x86_64)
+        let architecture = "x86_64"
+        #else
+        let architecture = "Other"
+        #endif
+        #if targetEnvironment(simulator)
+        return architecture + " • Simulator"
+        #else
+        return architecture
+        #endif
+    }
+    private var appSystemVersion: String { "iOS " + UIDevice.current.systemVersion }
+    private var exportSettingsText: String {
+        // Explicit allowlist: do not serialize saved contacts, notes, replies, identifiers,
+        // personal warning labels, mailbox access number, or any system call history.
+        let payload: [String:Any] = [
+            "format": "Grapsee Phone non-personal settings v1",
+            "app_version": appVersion,
+            "platform": appSystemVersion,
+            "architecture": deviceArchitecture,
+            "quick_replies_enabled": preferences.quickRepliesEnabled,
+            "keypad_haptics": preferences.haptics.rawValue,
+            "large_keypad": preferences.largeKeypad,
+            "local_call_warnings_enabled": preferences.callWarningsEnabled,
+            "system_call_log_access": false,
+            "sip_stack_available": false,
+            "carrier_settings_control": false
+        ]
+        guard let bytes = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]),
+              let result = String(data: bytes, encoding: .utf8) else { return "Settings export unavailable" }
+        return result
+    }
+    private var advancedSettingsPage: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            settingsCaption("CALLING & DIALER ADVANCED")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsRow("SIP / Internet Calling Accounts", "VoIP capability information", icon: "circle.grid.3x3.fill") { openTool(.sip) }
+                    rowDivider()
+                    settingsUnavailableRow("Show My Caller ID", description: "Controlled by the system Phone app and carrier.", icon: "person.crop.square", status: "System")
+                    rowDivider()
+                    settingsUnavailableRow("Assisted Dialing", description: "Numbers are never automatically assigned a country code.", icon: "phone.arrow.down.left", status: "Manual only")
+                    rowDivider()
+                    settingsUnavailableRow("Auto-Redial", description: "Calls are never automatically retried.", icon: "arrow.triangle.2.circlepath", status: "Unavailable")
+                }
+            }
+            settingsCaption("CARRIER SERVICES")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsUnavailableRow("SIM Toolkit (STK)", description: "Carrier-provided features managed by iPhone.", icon: "simcard", status: "System")
+                    rowDivider()
+                    settingsUnavailableRow("Cell Broadcasts", description: "Emergency and public safety alerts use device settings.", icon: "antenna.radiowaves.left.and.right", status: "System")
+                    rowDivider()
+                    settingsUnavailableRow("Fixed Dialing Numbers (FDN)", description: "Carrier/SIM restrictions are not accessible here.", icon: "lock.rectangle", status: "Unavailable")
+                }
+            }
+            settingsCaption("DIAGNOSTICS & SYSTEM")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsUnavailableRow("Call Quality Diagnostics", description: "No cellular or VoIP audio, jitter or latency is measured.", icon: "speedometer", status: "Unavailable")
+                    rowDivider()
+                    ShareLink(item: exportSettingsText) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "doc.text").font(.system(size: 19)).foregroundStyle(settingsIconColor).frame(width: 23)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Export Call Logs & Settings").font(.system(size: toolBodySize + 0.5, weight: .medium)).foregroundStyle(palette.ink)
+                                Text("Share non-personal preferences only; call log unavailable.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "square.and.arrow.up").font(.system(size: 15)).foregroundStyle(settingsIconColor)
+                        }.frame(minHeight: 44).padding(.horizontal, 14).padding(.vertical, 5).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    rowDivider()
+                    settingsRow("Reset Phone Settings", "Restore this app’s local interface preferences", icon: "arrow.counterclockwise") {
+                        if canSave { resetSettingsConfirm = true } else { notice = "Local settings storage is unavailable." }
+                    }
+                }
+            }
+            if !advancedStatus.isEmpty {
+                Text(advancedStatus).font(.system(size: toolCaptionSize)).foregroundStyle(palette.blue)
+                    .accessibilityLabel(advancedStatus)
+            }
+            settingsFooter("Local-only privacy • No SIP credentials, audio diagnostics, call logs or contact information are collected. Export includes only the non-personal version and preference values.")
+        }
+    }
+    private var resetSettingsSheet: some View {
+        tactileSheet(title: "Reset Phone Settings?", subtitle: "Review what will be restored to defaults.", close: { resetSettingsConfirm = false }) {
+            Text("Reset quick-response templates (including custom replies), keypad haptics, button size and the local warning display switch.")
+                .font(.subheadline).foregroundStyle(palette.ink)
+            Text("Saved contacts, My Card, favorites, speed dial, notes, number warnings, carrier access number and system iPhone settings are not deleted or changed.")
+                .font(.footnote).foregroundStyle(palette.muted)
+            Button(role: .destructive) {
+                if savePreferences(PhonePreferences()) {
+                    resetSettingsConfirm = false
+                    advancedStatus = "Local interface preferences restored to defaults."
+                }
+            } label: {
+                Text("Reset local settings").font(.body.weight(.semibold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Color(red: 0.65, green: 0.16, blue: 0.15), in: RoundedRectangle(cornerRadius: 12))
+            }.buttonStyle(.plain).disabled(!canSave)
+        }
+    }
+    private var sipPage: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            statusCard("Internet & VoIP Calling (SIP)", "No SIP calling engine is included in this build. No SIP account credentials or network connections are requested.", icon: "phone.arrow.up.right")
+            settingsCaption("CONFIGURED ACCOUNTS")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsUnavailableRow("No SIP accounts supported", description: "This app cannot register with SIP servers.", icon: "person.crop.circle", status: "Unavailable")
+                }
+            }
+            toolPill("SIP account availability", "plus.circle") { settingsInfo = "SIP accounts" }.frame(maxWidth: .infinity)
+            settingsCaption("CALL ROUTING PREFERENCES")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsRow("Outgoing Call Routing", "Review number and hand off to system Phone", icon: "circle.grid.3x3.fill") { toolPath = []; selectedDetail = nil; tab = 0 }
+                    rowDivider()
+                    settingsUnavailableRow("SIP Network Preference", description: "No Internet calling transport configured.", icon: "globe", status: "Unavailable")
+                    rowDivider()
+                    settingsUnavailableRow("Use SIP for International Calls", description: "International number review uses system Phone only.", icon: "phone.arrow.up.right", status: "Unavailable")
+                }
+            }
+            settingsCaption("ADVANCED SIP SETTINGS")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsUnavailableRow("Receive Incoming SIP Calls", description: "No background registration or VoIP service.", status: "Unavailable")
+                    rowDivider()
+                    settingsUnavailableRow("SIP Transport Protocol", description: "No SIP transport implemented.", status: "Unavailable")
+                    rowDivider()
+                    settingsUnavailableRow("Audio Codecs Priority", description: "No SIP media engine or codecs configured.", status: "Unavailable")
+                }
+            }
+            settingsFooter("Local-only security • No SIP account passwords or audio streams are stored or transmitted by this app.")
+        }
+    }
+    private var actualAppIcon: UIImage? {
+        guard let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String:Any],
+              let primary = icons["CFBundlePrimaryIcon"] as? [String:Any],
+              let names = primary["CFBundleIconFiles"] as? [String] else { return nil }
+        return names.reversed().compactMap { UIImage(named: $0) }.first
+    }
+    private func aboutValueRow(_ title: String, detail: String, value: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: toolBodySize + 0.5, weight: .medium)).foregroundStyle(palette.ink)
+                Text(detail).font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+            }
+            Spacer(minLength: 5)
+            Text(value).font(.system(size: toolBodySize)).foregroundStyle(palette.muted)
+                .multilineTextAlignment(.trailing)
+        }.padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 45)
+    }
+    private var aboutPhonePage: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            toolCard {
+                HStack(alignment: .center, spacing: 16) {
+                    Group {
+                        if let icon = actualAppIcon {
+                            Image(uiImage: icon).resizable().scaledToFit()
+                        } else {
+                            Image(systemName: "phone.fill").font(.system(size: 29, weight: .medium)).foregroundStyle(palette.buttonBlue)
+                        }
+                    }.frame(width: 63, height: 63)
+                        .background(settingsInset, in: RoundedRectangle(cornerRadius: 15))
+                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                        .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(toolBorder, lineWidth: 0.65) }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Grapsee Phone").font(.system(size: toolHeaderSize + 1, weight: .semibold)).foregroundStyle(palette.ink)
+                        Text(appVersion).font(.system(size: toolCaptionSize + 0.5)).foregroundStyle(palette.muted)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 5) {
+                                Text("Source preview").font(.system(size: toolCaptionSize, weight: .medium)).foregroundStyle(palette.muted)
+                                    .padding(.horizontal, 8).padding(.vertical, 6).background(settingsInset, in: Capsule())
+                                toolPill("Release info", "info.circle") { settingsInfo = "Release information" }
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Source preview").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                                toolPill("Release info", "info.circle") { settingsInfo = "Release information" }
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }.padding(14).frame(minHeight: 99)
+            }
+            settingsCaption("SOFTWARE & SYSTEM INFO")
+            toolCard {
+                VStack(spacing: 0) {
+                    aboutValueRow("App Version", detail: "Installed application bundle", value: appVersion)
+                    rowDivider()
+                    aboutValueRow("Build Date", detail: "Signature not verified by this app", value: "Not embedded")
+                    rowDivider()
+                    aboutValueRow("Device Architecture", detail: deviceArchitecture, value: appSystemVersion)
+                }
+            }
+            settingsCaption("LEGAL & LICENSES")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsRow("Privacy Policy", "Local data and explicit system handoff", icon: "shield") { settingsInfo = "Privacy Policy" }
+                    rowDivider()
+                    settingsRow("Terms of Service", "Source preview terms availability", icon: "doc.text") { settingsInfo = "Terms of Service" }
+                    rowDivider()
+                    settingsRow("Open Source Licenses", "Public source and build-tool notices", icon: "chevron.left.forwardslash.chevron.right") { settingsInfo = "Open Source Licenses" }
+                    rowDivider()
+                    settingsRow("Regulatory & Compliance", "No certification claim for this preview", icon: "checkmark.seal") { settingsInfo = "Regulatory & Compliance" }
+                }
+            }
+            settingsCaption("SUPPORT & FEEDBACK")
+            toolCard {
+                VStack(spacing: 0) {
+                    settingsRow("Report an Issue / Send Feedback", "Open public project issues (no automatic report)", icon: "questionmark.bubble") { settingsInfo = "Support & Feedback" }
+                    rowDivider()
+                    settingsRow("Rate Grapsee Phone", "No verified App Store listing", icon: "star") { settingsInfo = "Rate Grapsee Phone" }
+                }
+            }
+            Text("Grapsee Phone • Development source preview").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted).frame(maxWidth: .infinity)
+        }
+    }
     private func settingsInformationSheet(_ title: String) -> some View {
         tactileSheet(title: title, subtitle: appVersion, close: { settingsInfo = nil }) {
-            if title == "Advanced / Diagnostics" {
+            switch title {
+            case "Advanced / Diagnostics", "Advanced Settings":
                 Text("Local saved numbers: \(lines.count) • Local warnings: \(localWarnings.count)").font(.subheadline).foregroundStyle(palette.ink)
                 Text("No SIP accounts, IMS status, call recording, directory lookup or remote diagnostics are configured.").font(.subheadline).foregroundStyle(palette.muted)
-            } else {
+            case "SIP accounts":
+                Text("This build has no SIP stack. It cannot register accounts, request SIP passwords, receive VoIP calls or route audio.").font(.subheadline).foregroundStyle(palette.ink)
+            case "Release information":
+                Text("The installed bundle reports the version shown here. This is a development source preview; no App Store release or update service is verified.").font(.subheadline).foregroundStyle(palette.ink)
+                Link("View the public source", destination: URL(string: "https://github.com/GrapseeAgency/grapsee-phone")!).font(.subheadline).foregroundStyle(palette.blue)
+            case "Privacy Policy":
+                Text("Local saved numbers, contact metadata and preferences remain in this app. It requires no account, does not read the iOS call log or OS contacts, and sends no analytics. A reviewed call or explicit Share action transfers only the chosen data to a system handler.").font(.subheadline).foregroundStyle(palette.ink)
+                Link("Read project privacy and data documentation", destination: URL(string: "https://github.com/GrapseeAgency/grapsee-phone/blob/main/docs/privacy.md")!).font(.subheadline).foregroundStyle(palette.blue)
+            case "Terms of Service":
+                Text("A separate Terms of Service document is not published in this project's source preview. No account service agreement is presented here.").font(.subheadline).foregroundStyle(palette.ink)
+            case "Open Source Licenses":
+                Text("The public project repository does not declare a repository-wide license. Android Gradle wrapper build tooling includes separate license and notice files; that is not an iOS app license.").font(.subheadline).foregroundStyle(palette.ink)
+                Link("View build-tool license notices", destination: URL(string: "https://github.com/GrapseeAgency/grapsee-phone/tree/main/third-party/gradle-wrapper")!).font(.subheadline).foregroundStyle(palette.blue)
+            case "Regulatory & Compliance":
+                Text("This development source preview does not claim telecom, carrier, or regulator certification. The system Phone app and carrier handle actual cellular service.").font(.subheadline).foregroundStyle(palette.ink)
+            case "Support & Feedback":
+                Text("The public project issues page is available. Do not post private numbers, contacts, notes, credentials or logs. Nothing is submitted automatically.").font(.subheadline).foregroundStyle(palette.ink)
+                Link("Open public project issues", destination: URL(string: "https://github.com/GrapseeAgency/grapsee-phone/issues")!).font(.subheadline).foregroundStyle(palette.blue)
+            case "Rate Grapsee Phone":
+                Text("No verified App Store listing is available for this source preview. You may send feedback through the public project issues page.").font(.subheadline).foregroundStyle(palette.ink)
+                Link("Project issues", destination: URL(string: "https://github.com/GrapseeAgency/grapsee-phone/issues")!).font(.subheadline).foregroundStyle(palette.blue)
+            default:
                 Text("Grapsee Phone is a local-first number preparation app. Your device handles actual calling and messaging.").font(.subheadline).foregroundStyle(palette.ink)
                 Text("No account connection or system call log access.").font(.subheadline).foregroundStyle(palette.muted)
             }
