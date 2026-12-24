@@ -54,7 +54,7 @@ object PhoneHistory {
         check(canRead(context)) { "Call history access unavailable" }
         val uri = Calls.CONTENT_URI.buildUpon().appendQueryParameter(Calls.LIMIT_PARAM_KEY, limit.toString()).build()
         val columns = arrayOf(Calls.NUMBER, Calls.CACHED_NAME, Calls.DATE, Calls.TYPE, Calls.NUMBER_PRESENTATION,
-            Calls.PHONE_ACCOUNT_COMPONENT_NAME, Calls.PHONE_ACCOUNT_ID)
+            Calls.PHONE_ACCOUNT_COMPONENT_NAME, Calls.PHONE_ACCOUNT_ID, Calls.DURATION)
         val telecom=context.getSystemService(TelecomManager::class.java)
         val labels=mutableMapOf<Pair<String,String>,String>()
         val today = LocalDate.now()
@@ -106,7 +106,8 @@ object PhoneHistory {
                 rows += DisplayCall(
                     number = safe, title = title, detail = "$direction · $time", carrier = accountLabel,
                     group = group, initials = if (name.isNotBlank()) name.take(1).uppercase() else if (safe.isNotBlank()) safe.take(3) else "?",
-                    outgoing = outgoing, missed = missed, spam = false, contact = name.isNotBlank(), actions = rows.isEmpty() && name.isBlank() && safe.isNotBlank()
+                    outgoing = outgoing, missed = missed, spam = false, contact = name.isNotBlank(), actions = rows.isEmpty() && name.isBlank() && safe.isNotBlank(),
+                    timestampMillis = date.toInstant().toEpochMilli(), durationSeconds = it.getLong(7).coerceAtLeast(0), callType = type
                 )
             }
         }

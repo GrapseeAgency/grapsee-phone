@@ -12,6 +12,8 @@ PHONE_UI_MARKERS = (
     b"happySaveRecallAndRemoveNeverHandOff",
     b"freshHomeDisplaysOnlyProvidedHistory",
     b"deniedRoleShowsManualReviewWithoutGrantingAnything",
+    b"newKeypadLongPressAndServiceCodeGuard",
+    b"historyDetailAndFavoritesAreRealReachableScreens",
 )
 
 
@@ -49,6 +51,12 @@ def android(build):
     if len(cases) < 4 or any(c.find(tag) is not None for c in cases
                             for tag in ("error", "failure", "skipped")):
         raise ValueError("Expected at least four passing, unskipped Android rule tests")
+    for name in ("CallHistoryDetailTest","FavoriteStateTest"):
+        report=ET.parse(build / f"test-results/testDebugUnitTest/TEST-com.grapsee.phone.{name}.xml")
+        checks=report.findall(".//testcase")
+        if len(checks)<2 or any(c.find(tag) is not None for c in checks for tag in ("error","failure","skipped")):
+            raise ValueError(f"Expected actual passing {name} cases")
+        print(f"Verified {len(checks)} {name} tests.")
     print(f"Verified a readable debug APK and {len(cases)} Android rule tests.")
     print("Compiled instrumentation APK and verified the packaged PhoneHomeTest methods and no installable preview; not run on Android.")
 

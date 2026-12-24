@@ -16,9 +16,17 @@ final class HandoffReviewTests: XCTestCase {
 
     private func openReview() {
         // Keypad entry, not a telephone API. All digits belong to the fictional 555-01xx block.
-        app.buttons["International prefix plus"].tap()
+        let zero = app.buttons["0"]
+        XCTAssertTrue(zero.waitForExistence(timeout: 5))
+        if !zero.isHittable { app.swipeUp() }
+        XCTAssertTrue(zero.isHittable)
+        zero.press(forDuration: 0.7)
         for digit in "12025550142" {
-            app.buttons[String(digit)].tap()
+            let key = app.buttons[String(digit)]
+            if !key.isHittable { app.swipeDown() }
+            if !key.isHittable { app.swipeUp() }
+            XCTAssertTrue(key.isHittable)
+            key.tap()
         }
         let next = app.buttons["Continue to phone"]
         if !next.isHittable { app.swipeUp() }

@@ -13,6 +13,8 @@ import android.telecom.TelecomManager
 import android.telecom.PhoneAccountHandle
 
 /** Telecom is the authority; this helper never requests a role, permission or call by itself. */
+data class AvailableLine(val handle: PhoneAccountHandle, val label: String, val voicemail: String?)
+
 object PhoneRole {
     internal const val CALL_CHANNEL_ID = "grapsee.phone.calls.v1"
     private fun telecom(context: Context) = context.getSystemService(TelecomManager::class.java)
@@ -53,6 +55,25 @@ object PhoneRole {
 
     fun canPlaceCall(context: Context) = isDefault(context) &&
         context.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+
+    /** Only real call-capable accounts supplied by Telecom. Unavailable/unsafe voicemail strings
+     * are not converted into a different number. No voicemail retrieval or automatic dialing. */
+    fun availableLines(context: Context): List<AvailableLine> {
+        if (!canPlaceCall(context)) return emptyList()
+        val manager = telecom(context) ?: return emptyList()
+        val lines = runCatching {
+            manager.callCapablePhoneAccounts.mapNotNull { handle ->
+                if (!canPlaceCall(context)) return emptyList()
+                val account = manager.getPhoneAccount(handle) ?: return@mapNotNull null
+                val label = account.label?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val voicemail = runCatching { manager.getVoiceMailNumber(handle) }.getOrNull()
+                    ?.let(DialRules::normalize)
+                AvailableLine(handle, label, voicemail)
+            }
+        }.getOrDefault(emptyList())
+        return if (canPlaceCall(context)) lines else emptyList()
+    }
 
     /** Leave OS account selection to Telecom unless user explicitly selected an available handle. */
     fun placeReviewedCall(context: Context, number: String, account: PhoneAccountHandle? = null): Boolean {

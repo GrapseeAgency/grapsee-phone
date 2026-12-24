@@ -49,6 +49,14 @@ assert android.count('Intent.ACTION_DIAL') == 1 and 'Intent.ACTION_CALL' not in 
 assert 'Uri.fromParts("tel", number, null)' in android
 assert 'PhoneHistory.observe(this)' in android and 'historyObserver?.close()' in android
 assert 'PhoneRole.placeReviewedCall(this,number)' in android and 'rolePicker.launch(request)' in android
+assert 'PhoneKeypad(' in android and 'PhoneHistoryDetail(' in android and 'PhoneFavorites(' in android
+assert 'FavoriteStore(applicationContext)' in android and 'PhoneRole.availableLines(this@MainActivity)' in android
+assert 'Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)' in android and 'SEND_SMS' not in android
+assert 'Calls.DURATION' in history and 'timestampMillis' in history
+for name in ('PhoneKeypad.kt','PhoneHistoryDetail.kt','FavoriteStore.kt','PhoneFavorites.kt','CallNoteStore.kt'):
+    path='android/app/src/main/java/com/grapsee/phone/'+name
+    assert (ROOT/path).exists()
+    assert not any(marker in data(path) for marker in ('555-0104','12025550104','Example line','Example region','PhonePreviewActivity'))
 assert 'ROLE_NOT_GRANTED_MESSAGE' in android and 'Settings.ACTION_APPLICATION_DETAILS_SETTINGS' in android
 assert 'https://support.google.com/android/answer/12623953' in android
 assert 'requestRoleInfo=::openPhoneAppInfo' in android and 'requestRoleHelp=::openRestrictedSettingsHelp' in android

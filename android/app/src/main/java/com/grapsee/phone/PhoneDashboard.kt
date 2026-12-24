@@ -112,6 +112,29 @@ internal data class PhonePalette(
                     line(12f,18f,12f,22f); line(9f,22f,15f,22f)
                 }
                 "phone" -> poly { moveTo(4f,2.5f); lineTo(9f,2.5f); lineTo(10.6f,7.8f); lineTo(7.6f,10.5f); cubicTo(9f,13.1f,10.9f,15f,13.5f,16.4f); lineTo(16.2f,13.4f); lineTo(21.5f,15f); lineTo(21.5f,20f); cubicTo(21.5f,21.1f,20.6f,21.7f,19.5f,21.6f); cubicTo(10f,20.5f,3.5f,14f,2.4f,4.6f); cubicTo(2.3f,3.4f,2.9f,2.5f,4f,2.5f); close() }
+                "back" -> {line(15.5f,3.5f,7.5f,12f,2.4f);line(7.5f,12f,15.5f,20.5f,2.4f)}
+                "overflow" -> for(y in listOf(5f,12f,19f)) ring(12f,y,1.7f)
+                "message" -> {
+                    drawPath(Path().apply{moveTo(3f,4f);lineTo(21f,4f);lineTo(21f,17f);lineTo(8f,17f);lineTo(3f,21f);close()},color,style=Stroke(1.8f))
+                    for(y in listOf(8f,12f)) line(7f,y,17f,y,1.5f)
+                }
+                "video" -> {
+                    drawRoundRect(color,Offset(2.5f,5f),Size(13.5f,14f),CornerRadius(1.8f),style=Stroke(1.8f))
+                    drawPath(Path().apply{moveTo(16f,10f);lineTo(22f,6.5f);lineTo(22f,17.5f);lineTo(16f,14f)},color,style=Stroke(1.8f))
+                }
+                "delete" -> {
+                    drawPath(Path().apply{moveTo(2f,12f);lineTo(8f,5f);lineTo(21.5f,5f);lineTo(21.5f,19f);lineTo(8f,19f);close()},color,style=Stroke(1.8f))
+                    line(11f,9f,17f,15f);line(11f,15f,17f,9f)
+                }
+                "voicemail" -> {drawCircle(color,4.4f,Offset(6f,12f),style=Stroke(1.8f));drawCircle(color,4.4f,Offset(18f,12f),style=Stroke(1.8f));line(6f,16.4f,18f,16.4f,1.8f)}
+                "reorder" -> {line(7f,20f,7f,4f);line(3.5f,7.5f,7f,4f);line(10.5f,7.5f,7f,4f);line(17f,4f,17f,20f);line(13.5f,16.5f,17f,20f);line(20.5f,16.5f,17f,20f)}
+                "note" -> {
+                    drawPath(Path().apply{moveTo(5f,2.5f);lineTo(14f,2.5f);lineTo(20f,8.5f);lineTo(20f,21.5f);lineTo(5f,21.5f);close()},color,style=Stroke(1.8f))
+                    line(14f,2.5f,14f,8.5f);line(14f,8.5f,20f,8.5f);line(9f,12f,16f,12f);line(9f,16f,16f,16f)
+                }
+                "clock" -> {drawCircle(color,9f,Offset(12f,12f),style=Stroke(1.8f));line(12f,6f,12f,12f);line(12f,12f,16f,14.5f)}
+                "star" -> poly {moveTo(12f,1.5f);lineTo(15.2f,8f);lineTo(22.4f,9f);lineTo(17.2f,14f);lineTo(18.5f,21.2f);lineTo(12f,17.7f);lineTo(5.5f,21.2f);lineTo(6.8f,14f);lineTo(1.6f,9f);lineTo(8.8f,8f);close()}
+                "check" -> {line(4.5f,12f,9.5f,17f,2.2f);line(9.5f,17f,20f,6.5f,2.2f)}
                 "plus" -> {line(12f,5f,12f,19f); line(5f,12f,19f,12f)}
                 "down" -> {line(6f,9f,12f,15f);line(12f,15f,18f,9f)}
                 "in", "out" -> {
@@ -160,7 +183,8 @@ internal data class PhonePalette(
 data class DisplayCall(
     val number:String,val title:String,val detail:String,val carrier:String,val group:String,
     val initials:String,val outgoing:Boolean=false,val missed:Boolean=false,val spam:Boolean=false,
-    val contact:Boolean=false,val actions:Boolean=false
+    val contact:Boolean=false,val actions:Boolean=false,
+    val timestampMillis:Long=0L,val durationSeconds:Long=0L,val callType:Int=0
 )
 
 @Composable private fun CardFrame(modifier: Modifier=Modifier, radius:Int=12, vertical:Int=12, content:@Composable ColumnScope.()->Unit) {
@@ -180,6 +204,7 @@ data class DisplayCall(
 @Composable internal fun HomeDashboard(
     modifier: Modifier, lines:List<SavedLine>, readable:Boolean, warning:String,
     onKeypad:()->Unit,onContacts:()->Unit,onUseNumber:(String)->Unit,onSaveNumber:(String)->Unit,
+    onFavorites:()->Unit={},onHistory:(String)->Unit={},favoriteNumbers:List<String> = lines.map{it.number},
     readiness:DialerReadiness?=null, requestDefault:(()->Unit)?=null,
     requestRoleInfo:(()->Unit)?=null,requestRoleHelp:(()->Unit)?=null,
     requestCalling:(()->Unit)?=null, requestHistory:(()->Unit)?=null, stopHistory:(()->Unit)?=null,
@@ -195,6 +220,7 @@ data class DisplayCall(
     val focus=LocalFocusManager.current
     val saved=lines.filter { it.name.contains(query,true) || it.number.contains(query) }
     val localNames=lines.associateBy { it.number }
+    val favoriteLines=favoriteNumbers.mapNotNull{localNames[it]}.filter { it.name.contains(query,true)||it.number.contains(query) }
     val source=nativeCalls?.map { entry ->
         localNames[entry.number]?.let { saved -> entry.copy(title=saved.name,initials=saved.name.take(1).uppercase(),contact=true,actions=false) } ?:entry
     }
@@ -239,22 +265,26 @@ data class DisplayCall(
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top=14.dp,start=15.dp,end=15.dp,bottom=76.dp)) {
                 CardFrame(Modifier.fillMaxWidth(),vertical=9) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).clickable{expanded=!expanded}.heightIn(min=26.dp),
+                        Row(Modifier.weight(1f).heightIn(min=26.dp),
                             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                            Text("Favorites",fontSize=12.5.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium,color=p.ink)
-                            PhoneGlyph("down",p.muted,Modifier.size(12.dp))
+                            Text("Favorites",fontSize=12.5.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium,color=p.ink,
+                                modifier=Modifier.clickable(role=Role.Button,onClick=onFavorites))
+                            Box(Modifier.size(28.dp).clickable(role=Role.Button){expanded=!expanded}
+                                .semantics{contentDescription=if(expanded) "Collapse favorites" else "Expand favorites"},contentAlignment=Alignment.Center) {
+                                PhoneGlyph("down",p.muted,Modifier.size(12.dp))
+                            }
                         }
-                        Row(Modifier.clickable(onClick=onKeypad,role=Role.Button).heightIn(min=26.dp).padding(start=8.dp),
+                        Row(Modifier.clickable(onClick=onFavorites,role=Role.Button).heightIn(min=26.dp).padding(start=8.dp),
                             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                             PhoneGlyph("plus",p.muted,Modifier.size(13.dp));Text("Add",fontSize=12.sp,lineHeight=16.sp,color=p.muted)
                         }
                     }
                     if(expanded) {
-                        if(saved.isEmpty()) Box(Modifier.fillMaxWidth().heightIn(min=34.dp),contentAlignment=Alignment.CenterStart) {
+                        if(favoriteLines.isEmpty()) Box(Modifier.fillMaxWidth().heightIn(min=34.dp),contentAlignment=Alignment.CenterStart) {
                             Text(if(readable) "No favorites yet" else if(warning.isBlank()) "Loading saved numbers…" else "Saved numbers unavailable",color=p.muted,fontSize=12.sp,lineHeight=16.sp)
                         }
                         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(15.dp)) {
-                            saved.forEach { line ->
+                            favoriteLines.forEach { line ->
                                 Row(Modifier.clickable(role=Role.Button){onUseNumber(line.number)}.heightIn(min=34.dp),
                                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                     CircleBadge(line.name.trim().take(1).uppercase(),p.badgeInk,p.badge,24)
@@ -284,7 +314,7 @@ data class DisplayCall(
                         Text(group,color=p.ink,fontWeight=FontWeight.Medium,fontSize=13.sp,
                             modifier=Modifier.padding(start=15.dp,top=17.dp,bottom=8.dp).semantics{heading()})
                         entries.forEach { entry ->
-                            CallCard(entry,onUseNumber,onSaveNumber,{panel="block"})
+                            CallCard(entry,onUseNumber,onSaveNumber,{panel="block"},{onHistory(entry.number)})
                             Spacer(Modifier.height(3.dp))
                         }
                     }
@@ -336,6 +366,7 @@ data class DisplayCall(
                             Text("Local-first phone tools")
                             TextButton(onClick={panel="";onContacts()}) {Text("Saved contacts")}
                             TextButton(onClick={panel="";onKeypad()}) {Text("Keypad")}
+                            TextButton(onClick={panel="";onFavorites()}) {Text("Favorites & Speed Dial")}
                             if(requestDefault!=null && !isDefault) TextButton(onClick={panel="";requestDefault()}) {Text("Set as default phone")}
                         }
                         "profile" -> {
@@ -390,13 +421,16 @@ data class DisplayCall(
     }
 }
 
-@Composable private fun CallCard(entry:DisplayCall,use:(String)->Unit,save:(String)->Unit,block:()->Unit) {
+@Composable private fun CallCard(entry:DisplayCall,use:(String)->Unit,save:(String)->Unit,block:()->Unit,history:()->Unit) {
     val p=phonePalette()
     CardFrame(Modifier.fillMaxWidth()) {
         Row(verticalAlignment=Alignment.Top) {
             val solid=entry.contact
-            CircleBadge(entry.initials,if(solid) Color.White else p.muted,if(solid) Color(0xFF147BBB) else p.chip,35,if(entry.spam) "spam" else null)
-            Column(Modifier.weight(1f).padding(start=15.dp,end=5.dp)) {
+            Box(Modifier.clickable(enabled=DialRules.normalize(entry.number)!=null,role=Role.Button,onClick=history)) {
+                CircleBadge(entry.initials,if(solid) Color.White else p.muted,if(solid) Color(0xFF147BBB) else p.chip,35,if(entry.spam) "spam" else null)
+            }
+            Column(Modifier.weight(1f).clickable(enabled=DialRules.normalize(entry.number)!=null,role=Role.Button,onClick=history)
+                .semantics{contentDescription="Call history for ${entry.title}"}.padding(start=15.dp,end=5.dp)) {
                 Text(entry.title,color=p.ink,fontSize=14.sp,lineHeight=17.sp,letterSpacing=0.sp,fontWeight=FontWeight.Medium)
                 Row(Modifier.padding(top=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     PhoneGlyph(if(entry.outgoing) "out" else "in",if(entry.spam) p.danger else p.muted,Modifier.size(13.dp))

@@ -67,8 +67,10 @@ class CIContracts(unittest.TestCase):
                 z.writestr("AndroidManifest.xml", b"synthetic test manifest")
                 z.writestr("classes.dex", b"synthetic unmatched library")
                 z.writestr("classes2.dex", b"Lcom/grapsee/phone/PhoneHomeTest;\0"
-                           b"confirmationIsRequiredAndCancellationKeepsDraft\0happySaveRecallAndRemoveNeverHandOff\0freshHomeDisplaysOnlyProvidedHistory\0deniedRoleShowsManualReviewWithoutGrantingAnything")
+                           b"confirmationIsRequiredAndCancellationKeepsDraft\0happySaveRecallAndRemoveNeverHandOff\0freshHomeDisplaysOnlyProvidedHistory\0deniedRoleShowsManualReviewWithoutGrantingAnything\0newKeypadLongPressAndServiceCodeGuard\0historyDetailAndFavoritesAreRealReachableScreens")
         self.xml.write_text("<testsuite>"+"".join(f'<testcase name="case{n}">{x}</testcase>' for n in range(count))+"</testsuite>")
+        for name in ("CallHistoryDetailTest","FavoriteStateTest"):
+            self.xml.with_name(f"TEST-com.grapsee.phone.{name}.xml").write_text('<testsuite><testcase name="one"/><testcase name="two"/></testsuite>')
 
     def test_shapes_accept(self):
         self.prepare()

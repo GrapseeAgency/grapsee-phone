@@ -32,12 +32,12 @@ class PhoneHomeTest {
         field.performTextReplacement("+১ (০) (২০২) ৫৫৫-০১০০")
         ui.onNodeWithText("Check the (0). Enter the international number exactly as it should be dialed.",
             useUnmergedTree = true).assertExists()
-        ui.onNodeWithText("Continue to phone").assertIsNotEnabled()
-        ui.onNodeWithText("Save number").assertIsNotEnabled()
+        ui.onNodeWithContentDescription("Continue to phone").assertIsNotEnabled()
+        ui.onNodeWithContentDescription("Save number").assertIsNotEnabled()
         ui.runOnIdle { assertTrue(opened.isEmpty()) }
 
         field.performTextReplacement(localizedDraft)
-        ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Continue to phone").performScrollTo().performClick()
         field.assertIsNotFocused()
         ui.onNodeWithContentDescription("Number: plus, 1, 2, 0, 2, 5, 5, 5, 0, 1, 0, 0").assertExists()
         ui.runOnIdle { assertTrue(opened.isEmpty()) }
@@ -48,7 +48,7 @@ class PhoneHomeTest {
 
         ui.onNodeWithText("Clear number").performScrollTo().performClick()
         assertPoliteStatus("Phone number cleared.")
-        ui.onNodeWithText("Continue to phone").assertIsNotEnabled()
+        ui.onNodeWithContentDescription("Continue to phone").assertIsNotEnabled()
         ui.runOnIdle { assertTrue(opened.isEmpty()) }
 
         field.performScrollTo().performTextReplacement(localizedDraft)
@@ -57,25 +57,25 @@ class PhoneHomeTest {
         ui.onNodeWithContentDescription("0").performScrollTo().performClick()
         ui.onNodeWithContentDescription("Delete last character").performScrollTo().performClick()
         field.assertIsNotFocused()
-        ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Continue to phone").performScrollTo().performClick()
         ui.onNodeWithText("Cancel").performClick()
         field.assertIsNotFocused().assertTextContains(localizedDraft)
         ui.runOnIdle { assertTrue(opened.isEmpty()) }
         val unavailable = "No compatible phone app is available on this device."
-        ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Continue to phone").performScrollTo().performClick()
         ui.onNodeWithText("Open phone app").performClick()
         assertPoliteStatus(unavailable)
         field.assertTextContains(localizedDraft)
         ui.runOnIdle { assertEquals(listOf("+12025550100"),opened) }
 
-        ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Continue to phone").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(1, opened.size) } // No implicit retry.
         ui.onNodeWithText("Open phone app").performClick()
         ui.onNodeWithText(unavailable).assertDoesNotExist()
         field.assertTextContains(localizedDraft)
         ui.runOnIdle { assertEquals(listOf("+12025550100", "+12025550100"),opened) }
 
-        ui.onNodeWithText("Continue to phone").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Continue to phone").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(2, opened.size) }
         ui.onNodeWithText("Open phone app").performClick()
         assertPoliteStatus(unavailable)
@@ -87,7 +87,7 @@ class PhoneHomeTest {
         ui.setContent { MaterialTheme { PhoneHome(memory) { error("unexpected handoff") } } }
         ui.onNodeWithTag("phoneTab_2").performClick()
         ui.onNode(hasSetTextAction()).performTextReplacement("2025550100")
-        ui.onNodeWithText("Save number").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Save number").performScrollTo().performClick()
         ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Repair desk")
         ui.onNodeWithText("Save").performClick()
         ui.onNodeWithTag("phoneTab_1").performClick()
@@ -116,11 +116,11 @@ class PhoneHomeTest {
             directCall={ calls.add(it); true }) { error("No system handoff expected") } } }
         ui.onNodeWithTag("phoneTab_2").performClick()
         ui.onNode(hasSetTextAction()).performTextReplacement("+12025550100")
-        ui.onNodeWithText("Review call").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Review call").performScrollTo().performClick()
         ui.runOnIdle { assertTrue(calls.isEmpty()) }
         ui.onNodeWithText("Cancel").performClick()
         ui.runOnIdle { assertTrue(calls.isEmpty()) }
-        ui.onNodeWithText("Review call").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Review call").performScrollTo().performClick()
         ui.onNodeWithText("Call number").performClick()
         ui.runOnIdle { assertEquals(listOf("+12025550100"),calls) }
     }
@@ -154,6 +154,28 @@ class PhoneHomeTest {
         ui.onNodeWithText("Android restricted-settings help").performScrollTo().performClick()
         ui.onNodeWithText("Try default-phone selection again").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(listOf(1,1,1),listOf(retries,settings,help)) }
+    }
+    @Test fun newKeypadLongPressAndServiceCodeGuard() {
+        val opened=mutableListOf<String>()
+        ui.setContent { PhoneTheme { PhoneHome(Memory()) {opened.add(it);true} } }
+        ui.onNodeWithTag("phoneTab_2").performClick()
+        ui.onNodeWithContentDescription("0").performScrollTo().performTouchInput { longClick() }
+        ui.onNode(hasSetTextAction()).assertTextContains("+")
+        ui.onNodeWithContentDescription("*").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Continue to phone").assertIsNotEnabled()
+        ui.runOnIdle {assertTrue(opened.isEmpty())}
+        ui.onNodeWithText("Clear number").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Continue to phone").assertIsNotEnabled()
+    }
+    @Test fun historyDetailAndFavoritesAreRealReachableScreens() {
+        val history=mutableStateOf<List<DisplayCall>?>(listOf(DisplayCall("+12025550138","Test caller","Incoming","",
+            "Yesterday","+1",timestampMillis=1720000000000L,durationSeconds=61,callType=1)))
+        ui.setContent { PhoneTheme { PhoneHome(Memory(),nativeCalls=history.value) {error("No call expected")} } }
+        ui.onNodeWithContentDescription("Call history for Test caller").performScrollTo().performClick()
+        ui.onNodeWithText("Call History").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Favorites").performClick()
+        ui.onNodeWithText("Favorites & Speed Dial").assertExists()
     }
     private fun assertPoliteStatus(message: String) {
         val status = ui.onNode(hasText(message) and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion),
