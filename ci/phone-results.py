@@ -14,6 +14,7 @@ PHONE_UI_MARKERS = (
     b"deniedRoleShowsManualReviewWithoutGrantingAnything",
     b"newKeypadLongPressAndServiceCodeGuard",
     b"historyDetailAndFavoritesAreRealReachableScreens",
+    b"nativeDirectoryAndRecentsRoutesUseRealLocalData",
 )
 
 
@@ -51,7 +52,7 @@ def android(build):
     if len(cases) < 4 or any(c.find(tag) is not None for c in cases
                             for tag in ("error", "failure", "skipped")):
         raise ValueError("Expected at least four passing, unskipped Android rule tests")
-    for name in ("CallHistoryDetailTest","FavoriteStateTest"):
+    for name in ("CallHistoryDetailTest","FavoriteStateTest","ContactMetaTest","PhoneRecentSearchTest"):
         report=ET.parse(build / f"test-results/testDebugUnitTest/TEST-com.grapsee.phone.{name}.xml")
         checks=report.findall(".//testcase")
         if len(checks)<2 or any(c.find(tag) is not None for c in checks for tag in ("error","failure","skipped")):

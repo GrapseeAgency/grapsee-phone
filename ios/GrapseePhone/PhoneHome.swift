@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import EventKit
+import EventKitUI
 
 struct PhoneHome: View {
     @State private var tab = 2
@@ -16,6 +18,49 @@ struct PhoneHome: View {
     @State private var confirmRemove = false
     @State private var editing = false
     @State private var selectedDetail: SavedLine?
+    @State private var detailHistory = false
+    @State private var contactQuery = ""
+    @State private var contactFilter = "All"
+    @State private var searchQuery = ""
+    @State private var searchFilter = "All Results"
+    @State private var recentFilter = "All Calls"
+    @State private var searchReturn = 2
+    @FocusState private var searchFocused: Bool
+    @State private var contactEditing = false
+    @State private var myCardEditing = false
+    @State private var editName = ""
+    @State private var editPhone = ""
+    @State private var editMeta = ContactMeta()
+    @State private var emailRecipient: String?
+    @State private var contactMenu = false
+    @State private var recentMenu = false
+    @State private var contactData = ""
+    @State private var myCardData = ""
+    @State private var birthdayDraft: BirthdayDraft?
+    private struct LocalDetails: Codable {
+        var contacts: String
+        var profile: String
+    }
+    private struct BirthdayDraft: Identifiable {
+        let id = UUID()
+        let title: String
+        let date: Date
+    }
+    private struct ContactMeta: Codable {
+        var kind = "Mobile"
+        var group = ""
+        var alternate = ""
+        var email = ""
+        var birthday = ""
+    }
+    private struct MyCard: Codable {
+        var name = ""
+        var number = ""
+        var email = ""
+    }
+    private var contactMeta: [String:ContactMeta] { decode(contactData, fallback: [:]) }
+    private var myCard: MyCard { decode(myCardData, fallback: MyCard()) }
+    private func meta(_ line: SavedLine) -> ContactMeta { contactMeta[line.number] ?? ContactMeta() }
     @State private var lineInfo = false
     @State private var assigning: String?
     @State private var editingNote = false
@@ -49,7 +94,11 @@ struct PhoneHome: View {
         VStack(spacing: 0) {
             Group {
             if let detail = selectedDetail {
-                history(detail)
+                if detailHistory { history(detail) } else { contactDetail(detail) }
+            } else if tab == 4 {
+                recentPage
+            } else if tab == 5 {
+                searchPage
             } else if tab == 3 {
                 favoritesPage
             } else if tab == 2 {
@@ -57,38 +106,18 @@ struct PhoneHome: View {
                     openKeypad: { tab = 0 },
                     openSaved: { tab = 1 },
                     openFavorites: { tab = 3 },
-                    openDetail: { selectedDetail = $0 },
+                    openRecent: { tab = 4 },
+                    openSearch: { openPhoneSearch(from: 2) },
+                    openDetail: { selectedDetail = $0; detailHistory = false },
                     useNumber: { n in number = n; draftFeedback = nil; tab = 0 })
             } else if tab == 0 {
                 keypadPage
             } else {
-            NavigationStack {
-                List {
-                    Section { Text("Numbers you choose to keep here. Your device contacts are never imported.").foregroundStyle(.secondary) }
-                    if lines.isEmpty && canSave {
-                        Section("Your list") {
-                            Text("No saved numbers yet").font(.headline)
-                            Text("Enter a number on the keypad, then give it a name.")
-                            Button("Open keypad") { tab=0 }
-                        }
-                    }
-                    ForEach(lines) { line in
-                        VStack(alignment:.leading,spacing:4) {
-                            Button(line.name) { selectedDetail = line }.font(.headline)
-                            Text(line.number).font(.body.monospacedDigit())
-                            HStack {
-                                Button("Use number") { number=line.number; draftFeedback=nil; tab=0 }
-                                Spacer()
-                                Button("Remove",role:.destructive) { chosen=line.number; confirmRemove=true }
-                            }.buttonStyle(.borderless).padding(.vertical,8)
-                        }.padding(.vertical,4)
-                    }
-                }.navigationTitle("Saved numbers")
-            }
+                contactsPage
             }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !editingNumber && selectedDetail == nil {
+            if !editingNumber && selectedDetail == nil && tab != 5 {
                 HStack(spacing: 0) {
                     homeTab("Home", "house.fill", 2)
                     homeTab("Contacts", "person.2.fill", 1)
@@ -105,7 +134,19 @@ struct PhoneHome: View {
             #if DEBUG && targetEnvironment(simulator)
             if PhoneHandoffFixture.isEnabled { tab = 0; lines = []; canSave = false; return }
             #endif
-            do { lines=try LineStore.read(); canSave=true } catch { canSave=false; notice="Saved numbers could not be loaded. The stored list has not been changed." } }
+            do {
+                lines = try LineStore.read()
+                if let data = try LineStore.readLocalDetails() {
+                    let details = try JSONDecoder().decode(LocalDetails.self, from: data)
+                    if !details.contacts.isEmpty { _ = try JSONDecoder().decode([String:ContactMeta].self, from: Data(details.contacts.utf8)) }
+                    if !details.profile.isEmpty { _ = try JSONDecoder().decode(MyCard.self, from: Data(details.profile.utf8)) }
+                    contactData = details.contacts
+                    myCardData = details.profile
+                    let numbers = Set(lines.map(\.number))
+                    contactData = encode(contactMeta.filter { numbers.contains($0.key) })
+                }
+                canSave = true
+            } catch { canSave=false; notice="Saved numbers or contact data could not be loaded. Stored data has not been changed." } }
         .alert("Calling line", isPresented: $lineInfo) {
             Button("OK", role: .cancel) {}
         } message: { Text("iOS selects the calling line when you open the system Phone app. SIM selection, carrier labels and voicemail access are not available here.") }
@@ -118,12 +159,24 @@ struct PhoneHome: View {
             }
             Button("Cancel", role: .cancel) { messageRecipient = nil }
         } message: { _ in Text("The system composer opens. Nothing is sent automatically.") }
-        .accessibilityHidden(addingFavorite || assigning != nil || editingNote)
+        .accessibilityHidden(addingFavorite || assigning != nil || editingNote || contactEditing || myCardEditing || contactMenu || recentMenu)
         .overlay {
             if addingFavorite { selectionSheet }
             else if let key = assigning { assignmentSheet(key) }
             else if editingNote { noteSheet }
+            else if contactEditing { contactEditor }
+            else if myCardEditing { myCardEditor }
+            else if contactMenu { contactOptions }
+            else if recentMenu { recentOptions }
         }
+        .confirmationDialog("Open email composer?", isPresented: Binding(get: { emailRecipient != nil }, set: { if !$0 { emailRecipient = nil } }), titleVisibility: .visible, presenting: emailRecipient) { recipient in
+            Button("Open Mail") {
+                emailRecipient = nil
+                guard validEmail(recipient), let mailURL = URL(string: "mailto:" + recipient) else { return }
+                openURL(mailURL) { accepted in if !accepted { notice = "No compatible email composer is available." } }
+            }
+            Button("Cancel", role: .cancel) { emailRecipient = nil }
+        } message: { _ in Text("Nothing is sent automatically. This is not a GrapMail sync connection.") }
         .confirmationDialog("Continue with "+chosen+"?",isPresented:$confirmDial,titleVisibility:.visible) {
             Button("Open phone app") {
                 guard let n=DialRules.normalized(chosen), let url=URL(string:"tel:"+n) else { return }
@@ -142,6 +195,11 @@ struct PhoneHome: View {
         .alert("Grapsee Phone",isPresented:Binding(get:{!notice.isEmpty},set:{ if !$0 { notice="" } })) {
             Button("OK") { notice="" }
         } message: { Text(notice) }
+        .sheet(item: $birthdayDraft) { draft in
+            if #available(iOS 17.0, *) {
+                BirthdayCalendarEditor(title: draft.title, date: draft.date, dismiss: { birthdayDraft = nil })
+            }
+        }
         .sheet(isPresented:$editing) {
             NavigationStack {
                 Form {
@@ -170,7 +228,7 @@ struct PhoneHome: View {
                     .accessibilityHidden(true)
                 Text(title).font(.caption.weight(tab == index ? .semibold : .regular))
             }
-            .foregroundStyle((tab == index || (tab == 3 && index == 2)) ? palette.blue : palette.muted)
+            .foregroundStyle((tab == index || ([3,4].contains(tab) && index == 2)) ? palette.blue : palette.muted)
             .frame(maxWidth: .infinity, minHeight: 54)
             .contentShape(Rectangle())
         }
@@ -342,7 +400,7 @@ struct PhoneHome: View {
     private func history(_ line: SavedLine) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 15) {
-                pageHeader("Call History", back: { selectedDetail = nil })
+                pageHeader("Call History", back: { detailHistory = false })
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 14) {
                         avatar(line, size: 56)
@@ -388,7 +446,7 @@ struct PhoneHome: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 10)], spacing: 10) {
                     ForEach(favorites.filter { searchFavorites.isEmpty || $0.name.localizedCaseInsensitiveContains(searchFavorites) || $0.number.contains(searchFavorites) }) { line in
                         VStack(alignment: .leading, spacing: 8) {
-                            Button { selectedDetail = line } label: {
+                            Button { selectedDetail = line; detailHistory = false } label: {
                                 HStack(spacing: 8) {
                                     avatar(line, size: 36)
                                     VStack(alignment: .leading) {
@@ -433,6 +491,472 @@ struct PhoneHome: View {
                 actionPill("Add Favorite Contact", "plus") { addingFavorite = true }.frame(maxWidth: .infinity)
             }.padding(15)
         }.background(palette.background)
+    }
+    private func storeDetails(contacts: String, profile: String) throws {
+        let data = try JSONEncoder().encode(LocalDetails(contacts: contacts, profile: profile))
+        try LineStore.writeLocalDetails(data)
+        contactData = contacts
+        myCardData = profile
+    }
+    private func birthdayComponents(_ raw: String) -> DateComponents? {
+        let format = DateFormatter()
+        format.calendar = Calendar(identifier: .gregorian)
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd"
+        format.isLenient = false
+        guard let date = format.date(from: raw), format.string(from: date) == raw else { return nil }
+        return format.calendar.dateComponents([.month, .day], from: date)
+    }
+    private func openBirthdayCalendar(_ line: SavedLine) {
+        #if DEBUG && targetEnvironment(simulator)
+        if PhoneHandoffFixture.isEnabled { return }
+        #endif
+        guard #available(iOS 17.0, *) else { notice = "Calendar event editing without permission requires iOS 17 or later. No calendar access has been requested."; return }
+        guard let matching = birthdayComponents(meta(line).birthday) else {
+            notice = "Enter a birthday as YYYY-MM-DD before opening Calendar."; return
+        }
+        let calendar = Calendar(identifier: .gregorian)
+        let today = calendar.startOfDay(for: Date())
+        guard let next = calendar.nextDate(after: today.addingTimeInterval(-1), matching: matching, matchingPolicy: .strict) else {
+            notice = "Unable to find the next matching birthday."; return
+        }
+        birthdayDraft = BirthdayDraft(title: line.name + " birthday", date: next)
+    }
+    private func validEmail(_ value: String) -> Bool {
+        if value.isEmpty || value.count > 254 { return false }
+        let components = value.split(separator: "@", omittingEmptySubsequences: false)
+        let permitted = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-@")
+        return components.count == 2 && !components[0].isEmpty && components[1].contains(".") && value.unicodeScalars.allSatisfy(permitted.contains)
+    }
+    private func openPhoneSearch(from: Int) {
+        searchReturn = from
+        searchQuery = ""
+        searchFilter = "All Results"
+        tab = 5
+        searchFocused = true
+    }
+    private func contactMatch(_ line: SavedLine, _ query: String) -> Bool {
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        let m = meta(line)
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let numberTerm = DialRules.normalized(term)
+        return [line.name, line.number, m.email, m.group, m.alternate].contains { $0.localizedCaseInsensitiveContains(term) }
+            || (numberTerm.map { line.number.contains($0) || m.alternate.contains($0) } ?? false)
+    }
+    private var groups: [String] { Array(Set(lines.map { meta($0).group }.filter { !$0.isEmpty })).sorted() }
+    private var visibleContacts: [SavedLine] {
+        lines.filter { line in
+            contactMatch(line, contactQuery) &&
+            (contactFilter == "All" || contactFilter == "Local / On-Device" ||
+             (contactFilter == "Favorites" && preferred.contains(line.number)) ||
+             (contactFilter == "Groups / Labels" && !meta(line).group.isEmpty) ||
+             (contactFilter.hasPrefix("Group: ") && meta(line).group == String(contactFilter.dropFirst(7))))
+        }
+    }
+    private func initialGroup(_ line: SavedLine) -> String {
+        guard let first = line.name.first, first.isLetter else { return "#" }
+        return String(first).uppercased()
+    }
+    private func sectionLabel(_ title: String) -> some View {
+        Text(title).font(.caption.weight(.medium)).foregroundStyle(palette.muted)
+            .padding(.leading, 4).frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func chipStrip(_ items: [String], selected: String, onTap: @escaping (String) -> Void) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                ForEach(items, id: \.self) { title in
+                    Button { onTap(title) } label: {
+                        Text(title).font(.subheadline.weight(.medium))
+                            .foregroundStyle(title == selected ? Color.white : palette.ink)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(title == selected ? palette.buttonBlue : palette.inset, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(title == selected ? Color.clear : palette.border, lineWidth: 0.65) }
+                            .frame(minHeight: 44)
+                    }.buttonStyle(.plain).accessibilityAddTraits(title == selected ? [.isSelected] : [])
+                }
+            }
+        }
+    }
+    private func circleAction(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.subheadline.weight(.medium)).foregroundStyle(palette.muted)
+                .frame(width: 34, height: 34).background(palette.inset, in: Circle())
+                .frame(minWidth: 44, minHeight: 44)
+        }.buttonStyle(.plain).accessibilityLabel(title)
+    }
+    private func rowDivider() -> some View {
+        Rectangle().fill(palette.border).frame(height: 0.65).accessibilityHidden(true)
+    }
+    private func contactRow(_ line: SavedLine, message: Bool = false) -> some View {
+        HStack(spacing: 9) {
+            Button { searchFocused = false; detailHistory = false; selectedDetail = line } label: {
+                HStack(spacing: 10) {
+                    avatar(line, size: 35)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(line.name).font(.body.weight(.medium)).foregroundStyle(palette.ink)
+                        Text(([line.number, meta(line).kind, meta(line).group].filter { !$0.isEmpty }).joined(separator: " • "))
+                            .font(.caption).foregroundStyle(palette.muted)
+                    }
+                    Spacer(minLength: 0)
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if preferred.contains(line.number) {
+                Image(systemName: "star.fill").font(.caption).foregroundStyle(.orange).accessibilityLabel("Favorite")
+            }
+            circleAction("Review call", "phone.fill") { prepare(line.number) }
+            if message { circleAction("Message", "message.fill") { searchFocused = false; messageRecipient = line.number } }
+        }.padding(.horizontal, 10).padding(.vertical, 6)
+    }
+    private func beginNewContact() {
+        guard canSave else { notice = "Contact storage is unavailable."; return }
+        chosen = ""; editName = ""; editPhone = ""; editMeta = ContactMeta(); contactEditing = true
+    }
+    private func beginContactEdit(_ line: SavedLine) {
+        guard canSave else { notice = "Contact storage is unavailable."; return }
+        chosen = line.number; editName = line.name; editPhone = line.number; editMeta = meta(line); contactEditing = true
+    }
+    private func beginMyCard() {
+        guard canSave else { notice = "Profile storage is unavailable."; return }
+        editName = myCard.name; editPhone = myCard.number; editMeta = ContactMeta(email: myCard.email); myCardEditing = true
+    }
+    private var contactsPage: some View {
+        ZStack(alignment: .bottomTrailing) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Contacts").font(.title2.weight(.semibold)).foregroundStyle(palette.ink)
+                                Text("\(lines.count) contacts").font(.subheadline).foregroundStyle(palette.muted)
+                            }
+                            Spacer()
+                            Button(action: beginNewContact) { Image(systemName: "plus").font(.title2).frame(width: 44, height: 44) }.accessibilityLabel("Add Contact")
+                            Button { contactMenu = true } label: { Image(systemName: "ellipsis").rotationEffect(.degrees(90)).frame(width: 40, height: 44) }.accessibilityLabel("Contact options")
+                        }.foregroundStyle(palette.muted).buttonStyle(.plain)
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(palette.muted)
+                            TextField("Search \(lines.count) contacts...", text: $contactQuery).font(.body).foregroundStyle(palette.ink)
+                            circleAction("Voice search availability", "mic.fill") { notice = "Voice search is unavailable. Type a name or number." }
+                        }.padding(.horizontal, 12).card(palette)
+                        chipStrip(["All", "Local / On-Device", "GrapMail Synced", "Favorites", "Groups / Labels"] + groups.map { "Group: " + $0 }, selected: contactFilter) { contactFilter = $0 }
+                        Button(action: beginMyCard) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "person.crop.circle.fill").font(.system(size: 38)).foregroundStyle(palette.muted)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(myCard.name.isEmpty ? "My Card" : myCard.name).font(.body.weight(.medium)).foregroundStyle(palette.ink)
+                                    Text(myCard.email.isEmpty ? "My Card • Local profile" : "My Card • " + myCard.email).font(.caption).foregroundStyle(palette.muted)
+                                }
+                                Spacer()
+                                Image(systemName: "square.and.pencil").foregroundStyle(palette.muted)
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(palette.muted)
+                            }.padding(14).card(palette)
+                        }.buttonStyle(.plain)
+                        if contactFilter == "GrapMail Synced" {
+                            Text("GrapMail contact sync is not available. Only numbers saved in this app are shown.").font(.subheadline).foregroundStyle(palette.muted).padding(14).card(palette)
+                        } else if visibleContacts.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(lines.isEmpty ? "No saved numbers yet" : "No matching contacts").font(.body.weight(.medium)).foregroundStyle(palette.ink)
+                                Text("Add saved contacts or enter another search.").font(.subheadline).foregroundStyle(palette.muted)
+                                Button("Add Contact", action: beginNewContact).font(.subheadline.weight(.semibold)).foregroundStyle(palette.blue)
+                            }.padding(14).frame(maxWidth: .infinity, alignment: .leading).card(palette)
+                        } else {
+                            ForEach(Array(Set(visibleContacts.map(initialGroup))).sorted(), id: \.self) { initial in
+                                sectionLabel(initial)
+                                VStack(spacing: 0) {
+                                    ForEach(visibleContacts.filter { initialGroup($0) == initial }) { line in
+                                        contactRow(line)
+                                        if line.id != visibleContacts.filter({ initialGroup($0) == initial }).last?.id { rowDivider() }
+                                    }
+                                }.card(palette).id(initial)
+                            }
+                        }
+                    }.padding(15).padding(.trailing, visibleContacts.isEmpty ? 0 : 14).padding(.bottom, 66)
+                }
+                .overlay(alignment: .trailing) {
+                    if !visibleContacts.isEmpty {
+                        ScrollView(showsIndicators: false) {
+                            VStack(spacing: 1) {
+                                ForEach(Array(Set(visibleContacts.map(initialGroup))).sorted(), id: \.self) { initial in
+                                    Button(initial) { withAnimation { proxy.scrollTo(initial, anchor: .top) } }
+                                        .font(.caption2).foregroundStyle(palette.muted)
+                                        .frame(minWidth: 22, minHeight: 24)
+                                }
+                            }
+                        }.frame(maxHeight: 310)
+                    }
+                }
+            }
+            Button(action: beginNewContact) {
+                Image(systemName: "plus").font(.title2.weight(.semibold)).foregroundStyle(.white)
+                    .frame(width: 52, height: 52).background(palette.buttonBlue, in: Circle())
+                    .shadow(color: .black.opacity(0.18), radius: 5, y: 3)
+            }.buttonStyle(.plain).padding(15).accessibilityLabel("Add Contact")
+        }.background(palette.background)
+    }
+    private var recentPage: some View {
+        ZStack(alignment: .bottomTrailing) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        pageHeader("Recent Calls", back: { tab = 2 })
+                        circleAction("Phone Search", "magnifyingglass") { openPhoneSearch(from: 4) }
+                        circleAction("Recent call options", "ellipsis") { recentMenu = true }
+                    }
+                    chipStrip(["All Calls", "Missed", "Outgoing", "Incoming", "Spam", "Recorded"], selected: recentFilter) { recentFilter = $0 }
+                    sectionLabel(recentFilter.uppercased())
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("System call history unavailable", systemImage: "clock.arrow.circlepath").font(.body.weight(.medium)).foregroundStyle(palette.ink)
+                        Text("iOS does not expose Phone call logs or recordings to Grapsee Phone. Carrier, missed, incoming and outgoing records cannot be read here. Open Phone to view actual calls.").font(.subheadline).foregroundStyle(palette.muted)
+                        actionPill("Search saved contacts", "magnifyingglass") { openPhoneSearch(from: 4) }
+                    }.padding(15).frame(maxWidth: .infinity, alignment: .leading).card(palette)
+                }.padding(15)
+            }
+            Button { tab = 0 } label: {
+                Image(systemName: "circle.grid.3x3.fill").font(.title2).foregroundStyle(.white)
+                    .frame(width: 52, height: 52).background(palette.buttonBlue, in: Circle())
+            }.buttonStyle(.plain).padding(15).accessibilityLabel("Open keypad")
+        }.background(palette.background)
+    }
+    private var searchContacts: [SavedLine] {
+        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : lines.filter { contactMatch($0, searchQuery) }
+    }
+    private var searchNotes: [SavedLine] {
+        guard !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        return lines.filter { line in
+            guard let note = notes[line.number], !note.isEmpty else { return false }
+            return note.localizedCaseInsensitiveContains(searchQuery) || contactMatch(line, searchQuery)
+        }
+    }
+    private var searchPage: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button { searchFocused = false; tab = searchReturn } label: { Image(systemName: "chevron.left").frame(width: 38, height: 44) }.accessibilityLabel("Back")
+                TextField("Search saved numbers and notes...", text: $searchQuery)
+                    .font(.body).focused($searchFocused).submitLabel(.search).onSubmit { searchFocused = false }.foregroundStyle(palette.ink)
+                if !searchQuery.isEmpty { Button { searchQuery = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 32, height: 44) }.accessibilityLabel("Clear search") }
+                circleAction("Voice search availability", "mic.fill") { notice = "Voice search is unavailable. Type a name or number." }
+            }.buttonStyle(.plain).foregroundStyle(palette.muted)
+                .padding(.horizontal, 8).background(palette.surface, in: Capsule())
+                .overlay { Capsule().strokeBorder(palette.border, lineWidth: 0.65) }.padding(15)
+            let counts = ["All Results (\(searchContacts.count + searchNotes.count))", "Contacts (\(searchContacts.count))", "Call History", "Messages", "Notes (\(searchNotes.count))"]
+            let selected = counts.first(where: { $0 == searchFilter || $0.hasPrefix(searchFilter + " (") }) ?? "All Results"
+            chipStrip(counts, selected: selected) { title in
+                searchFilter = title.components(separatedBy: " (").first ?? title
+            }.padding(.horizontal, 15)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if searchFilter == "All Results" || searchFilter == "Contacts" {
+                        sectionLabel("CONTACTS MATCHING YOUR SEARCH")
+                        if searchContacts.isEmpty {
+                            Text(searchQuery.isEmpty ? "Enter a name or number." : "No matching saved contacts.").font(.subheadline).foregroundStyle(palette.muted).padding(12).frame(maxWidth: .infinity, alignment: .leading).card(palette)
+                        } else {
+                            VStack(spacing: 0) {
+                                ForEach(searchContacts) { line in
+                                    contactRow(line, message: true)
+                                    if line.id != searchContacts.last?.id { rowDivider() }
+                                }
+                            }.card(palette)
+                        }
+                    }
+                    if searchFilter == "All Results" || searchFilter == "Call History" || searchFilter == "Messages" {
+                        sectionLabel(searchFilter == "Messages" ? "MESSAGES" : "RECENT CALLS")
+                        Text("System call history and message contents are not available to this app.").font(.subheadline).foregroundStyle(palette.muted).padding(12).frame(maxWidth: .infinity, alignment: .leading).card(palette)
+                    }
+                    if searchFilter == "All Results" || searchFilter == "Notes" {
+                        sectionLabel("LOCAL CONTACT NOTES")
+                        if searchNotes.isEmpty {
+                            Text("No matching notes.").font(.subheadline).foregroundStyle(palette.muted).padding(12).frame(maxWidth: .infinity, alignment: .leading).card(palette)
+                        } else {
+                            VStack(spacing: 0) {
+                                ForEach(searchNotes) { line in
+                                    Button { searchFocused = false; selectedDetail = line; detailHistory = false } label: {
+                                        HStack(spacing: 8) {
+                                            Image(systemName: "note.text").foregroundStyle(palette.muted)
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text("Note in " + line.name + "'s contact card").font(.subheadline.weight(.medium)).foregroundStyle(palette.ink)
+                                                Text(notes[line.number] ?? "").font(.caption).foregroundStyle(palette.muted).lineLimit(2)
+                                            }
+                                            Spacer()
+                                            Image(systemName: "chevron.right").foregroundStyle(palette.muted)
+                                        }.padding(12)
+                                    }.buttonStyle(.plain)
+                                    if line.id != searchNotes.last?.id { rowDivider() }
+                                }
+                            }.card(palette)
+                        }
+                        if searchFilter == "All Results" {
+                            Text("GrapMail directory search is unavailable.").font(.caption).foregroundStyle(palette.muted)
+                        }
+                    }
+                }.padding(15)
+            }
+        }.background(palette.background).onAppear { searchFocused = true }
+    }
+    private func detailRow(_ label: String, value: String, hint: String = "", icon: String? = nil, action: (() -> Void)? = nil) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label).font(.caption).foregroundStyle(palette.muted)
+                Text(value).font(.body.weight(.medium)).foregroundStyle(palette.ink)
+                if !hint.isEmpty { Text(hint).font(.caption).foregroundStyle(palette.muted) }
+            }
+            Spacer(minLength: 0)
+            if let icon = icon, let action = action { circleAction(label, icon, action: action) }
+        }.padding(.horizontal, 14).padding(.vertical, 8)
+    }
+    private func toggleFavorite(_ line: SavedLine) {
+        guard canSave else { return }
+        favoriteData = encode(preferred.contains(line.number) ? preferred.filter { $0 != line.number } : preferred + [line.number])
+    }
+    private func contactDetail(_ line: SavedLine) -> some View {
+        let info = meta(line)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 13) {
+                HStack(spacing: 0) {
+                    pageHeader("Contact Details", back: { selectedDetail = nil })
+                    circleAction("Toggle favorite", preferred.contains(line.number) ? "star.fill" : "star") { toggleFavorite(line) }
+                    circleAction("Edit contact", "pencil") { beginContactEdit(line) }
+                    circleAction("Contact options", "ellipsis") { contactMenu = true }
+                }
+                VStack(spacing: 9) {
+                    avatar(line, size: 62)
+                    Text(line.name).font(.title.weight(.semibold)).foregroundStyle(palette.ink)
+                    Text(([info.group, preferred.contains(line.number) ? "Favorite Contact" : "Local Contact"].filter { !$0.isEmpty }).joined(separator: " • "))
+                        .font(.caption).foregroundStyle(palette.muted).padding(.horizontal, 9).padding(.vertical, 5).background(palette.inset, in: Capsule())
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            actionPill("Call", "phone.fill") { prepare(line.number) }
+                            actionPill("Message", "message") { messageRecipient = line.number }
+                            actionPill("Video", "video") { notice = "System video calling is unavailable." }
+                            actionPill("GrapMail", "envelope") { if validEmail(info.email) { emailRecipient = info.email } else { notice = "Add an email address to open an email composer. GrapMail sync is not connected." } }
+                        }
+                        VStack(spacing: 6) {
+                            HStack { actionPill("Call", "phone.fill") { prepare(line.number) }; actionPill("Message", "message") { messageRecipient = line.number } }
+                            HStack { actionPill("Video", "video") { notice = "System video calling is unavailable." }; actionPill("GrapMail", "envelope") { if validEmail(info.email) { emailRecipient = info.email } else { notice = "Add an email address first; GrapMail sync is unavailable." } } }
+                        }
+                    }
+                }.padding(14).frame(maxWidth: .infinity).card(palette)
+                sectionLabel("CONTACT INFORMATION")
+                VStack(spacing: 0) {
+                    detailRow(info.kind + " • Primary", value: line.number, hint: "System calling line", icon: "phone.fill") { prepare(line.number) }
+                    rowDivider()
+                    detailRow("Alternate number", value: info.alternate.isEmpty ? "Not set" : info.alternate, hint: "Local-only", icon: info.alternate.isEmpty ? "pencil" : "phone.fill") {
+                        if info.alternate.isEmpty { beginContactEdit(line) } else { prepare(info.alternate) }
+                    }
+                    rowDivider()
+                    detailRow("Email", value: info.email.isEmpty ? "Not set" : info.email, hint: "Local-only; not synced", icon: "envelope") {
+                        if validEmail(info.email) { emailRecipient = info.email } else { beginContactEdit(line) }
+                    }
+                    rowDivider()
+                    detailRow("Birthday", value: info.birthday.isEmpty ? "Not set" : info.birthday, hint: "Open Calendar event editor", icon: "calendar") {
+                        if info.birthday.isEmpty { beginContactEdit(line) } else { openBirthdayCalendar(line) }
+                    }
+                }.card(palette)
+                sectionLabel("RECENT ACTIVITY & NOTES")
+                VStack(spacing: 0) {
+                    detailRow("Last interaction", value: "Unavailable", hint: "System call history not accessible", icon: "chevron.right") { detailHistory = true }
+                    rowDivider()
+                    detailRow("Notes", value: notes[line.number].flatMap { $0.isEmpty ? nil : $0 } ?? "No note yet", hint: "Private • Local-only", icon: "pencil") {
+                        noteDraft = notes[line.number] ?? ""; editingNote = true
+                    }
+                }.card(palette)
+                sectionLabel("PREFERENCES & ROUTING")
+                VStack(spacing: 0) {
+                    detailRow("Preferred SIM Line", value: "System controlled")
+                    rowDivider(); detailRow("Custom Ringtone", value: "System controlled")
+                    rowDivider(); detailRow("Route Directly to Voicemail", value: "Unavailable")
+                    rowDivider(); detailRow("Block this Caller", value: "Use system Phone settings")
+                }.card(palette)
+                HStack {
+                    ShareLink(item: ([line.name, line.number, info.alternate, info.email].filter { !$0.isEmpty }).joined(separator: "\n")) {
+                        Label("Share Contact", systemImage: "square.and.arrow.up").font(.subheadline).foregroundStyle(palette.blue).padding(10).card(palette)
+                    }
+                    Spacer()
+                    Button("Delete Contact", role: .destructive) { chosen = line.number; confirmRemove = true }.font(.subheadline).padding(10).card(palette)
+                }
+            }.padding(15)
+        }.background(palette.background)
+    }
+    private func editorField(_ title: String, value: Binding<String>, keyboard: UIKeyboardType = .default) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(palette.muted)
+            TextField(title, text: value).font(.body).foregroundStyle(palette.ink)
+                .keyboardType(keyboard).textInputAutocapitalization(keyboard == .default ? .sentences : .never)
+        }.padding(12).background(palette.inset, in: RoundedRectangle(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border, lineWidth: 0.65) }
+    }
+    private func saveContactEdit() {
+        guard canSave, let normalized = DialRules.normalized(editPhone) else { notice = "Enter a valid phone number."; return }
+        if !chosen.isEmpty && normalized != chosen { notice = "The primary number identifies this saved contact. Add a new contact for another primary number."; return }
+        guard let next = DialRules.saved(lines, raw: normalized, label: editName) else { notice = "Enter a valid name and number."; return }
+        let alt = editMeta.alternate.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !alt.isEmpty && DialRules.normalized(alt) == nil { notice = "Check the alternate number."; return }
+        let email = editMeta.email.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !email.isEmpty && !validEmail(email) { notice = "Enter a valid email address."; return }
+        if !editMeta.birthday.isEmpty && birthdayComponents(editMeta.birthday) == nil { notice = "Enter the birthday as YYYY-MM-DD."; return }
+        var info = editMeta
+        info.kind = String(info.kind.prefix(30)); info.group = String(info.group.prefix(40)); info.birthday = String(info.birthday.prefix(40))
+        info.alternate = alt.isEmpty ? "" : DialRules.normalized(alt) ?? ""; info.email = email
+        do { try LineStore.write(next) }
+        catch { notice = "Could not save the contact."; return }
+        lines = next
+        var all = contactMeta; all[normalized] = info
+        do { try storeDetails(contacts: encode(all), profile: myCardData) }
+        catch {
+            canSave = false
+            notice = "The number and name were saved, but contact details were not. Reopen Phone before trying again."
+            contactEditing = false
+            return
+        }
+        selectedDetail = next.first(where: { $0.number == normalized }); detailHistory = false
+        contactEditing = false
+    }
+    private var contactEditor: some View {
+        tactileSheet(title: chosen.isEmpty ? "Add Contact" : "Edit Contact", subtitle: "Saved only in Grapsee Phone.", close: { contactEditing = false }, primary: saveContactEdit) {
+            editorField("Name", value: $editName)
+            editorField("Primary phone number", value: $editPhone, keyboard: .phonePad).disabled(!chosen.isEmpty)
+            editorField("Number label", value: $editMeta.kind)
+            editorField("Group / label", value: $editMeta.group)
+            editorField("Alternate number", value: $editMeta.alternate, keyboard: .phonePad)
+            editorField("Email address", value: $editMeta.email, keyboard: .emailAddress)
+            editorField("Birthday (YYYY-MM-DD)", value: $editMeta.birthday)
+        }
+    }
+    private var myCardEditor: some View {
+        tactileSheet(title: "My Card", subtitle: "Local profile. No account needed.", close: { myCardEditing = false }, primary: {
+            guard canSave else { return }
+            let email = editMeta.email.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !email.isEmpty && !validEmail(email) { notice = "Enter a valid email address."; return }
+            let phone = editPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !phone.isEmpty && DialRules.normalized(phone) == nil { notice = "Check your phone number."; return }
+            do {
+                let profile = encode(MyCard(name: String(editName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80)), number: phone.isEmpty ? "" : DialRules.normalized(phone) ?? "", email: email))
+                try storeDetails(contacts: contactData, profile: profile)
+                myCardEditing = false
+            } catch { notice = "Could not save your local profile." }
+        }) {
+            editorField("Name", value: $editName)
+            editorField("Phone number", value: $editPhone, keyboard: .phonePad)
+            editorField("Email address", value: $editMeta.email, keyboard: .emailAddress)
+        }
+    }
+    private var contactOptions: some View {
+        tactileSheet(title: "Contact options", subtitle: "Manage your local contacts.", close: { contactMenu = false }) {
+            if let line = selectedDetail {
+                sheetOption("Edit contact", detail: "Update local details", icon: "pencil") { contactMenu = false; beginContactEdit(line) }
+                sheetOption("Call History", detail: "System history availability", icon: "clock") { contactMenu = false; detailHistory = true }
+                sheetOption("Delete contact", detail: "Remove from this app only", icon: "trash") { contactMenu = false; chosen = line.number; confirmRemove = true }
+            } else {
+                sheetOption("Add Contact", detail: "Save a number", icon: "plus") { contactMenu = false; beginNewContact() }
+                sheetOption("My Card", detail: "Edit local profile", icon: "person.crop.circle") { contactMenu = false; beginMyCard() }
+                sheetOption("Favorites & Speed Dial", detail: "Manage favorites", icon: "star") { contactMenu = false; tab = 3 }
+            }
+        }
+    }
+    private var recentOptions: some View {
+        tactileSheet(title: "Recent Calls", subtitle: "System call history access is unavailable.", close: { recentMenu = false }) {
+            sheetOption("Contact search", detail: "Find locally saved numbers", icon: "magnifyingglass") { recentMenu = false; openPhoneSearch(from: 4) }
+            sheetOption("Open keypad", detail: "Prepare a phone number", icon: "circle.grid.3x3.fill") { recentMenu = false; tab = 0 }
+        }
     }
     private func moveFavorite(_ number: String, _ offset: Int) {
         guard canSave else { return }
@@ -562,7 +1086,14 @@ struct PhoneHome: View {
             favoriteData = encode(preferred.filter { numbers.contains($0) })
             speedData = encode(assignments.filter { numbers.contains($0.value) })
             notesData = encode(notes.filter { numbers.contains($0.key) })
+            let pruned = encode(contactMeta.filter { numbers.contains($0.key) })
+            contactData = pruned
             if let selected = selectedDetail { selectedDetail = next.first(where: { $0.number == selected.number }) }
+            do { try storeDetails(contacts: pruned, profile: myCardData) }
+            catch {
+                canSave = false
+                notice = "The saved-number list changed, but contact metadata could not be updated. Reopen Phone before making another change."
+            }
         }
         catch { notice="Could not save the change. Try again." }
     }
@@ -595,6 +1126,8 @@ private struct PhoneReferenceHome: View {
     let openKeypad: () -> Void
     let openSaved: () -> Void
     let openFavorites: () -> Void
+    let openRecent: () -> Void
+    let openSearch: () -> Void
     let openDetail: (SavedLine) -> Void
     let useNumber: (String) -> Void
     @State private var filter = "All"
@@ -648,6 +1181,7 @@ private struct PhoneReferenceHome: View {
                     VStack(alignment: .leading, spacing: 14) {
                         Text(active).font(.title3.weight(.semibold)).foregroundStyle(palette.ink)
                         if active == "Phone menu" {
+                            panelAction("Recent Calls", "clock.arrow.circlepath") { panel = nil; openRecent() }
                             panelAction("Favorites & Speed Dial", "star.fill") { panel = nil; openFavorites() }
                             panelAction("Saved numbers", "person.2.fill") { panel = nil; openSaved() }
                             panelAction("Keypad", "circle.grid.3x3.fill") { panel = nil; openKeypad() }
@@ -691,11 +1225,10 @@ private struct PhoneReferenceHome: View {
                 Image(systemName: "line.3.horizontal").font(.system(size: 18, weight: .semibold))
                     .frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Phone menu")
-            TextField("Search saved numbers...", text: $search)
-                .font(.body).foregroundStyle(palette.ink)
-                .onChange(of: search) { text in if !text.isEmpty { filter = "Contacts" } }
-                .focused($searching)
-                .accessibilityLabel("Search locally saved numbers")
+            Button(action: openSearch) {
+                Text("Search saved numbers...").font(.body).foregroundStyle(palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }.accessibilityLabel("Phone Search")
             if !search.isEmpty {
                 Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
                     .accessibilityLabel("Clear search")
@@ -719,6 +1252,7 @@ private struct PhoneReferenceHome: View {
             HStack(spacing: 8) {
                 ForEach(categories, id: \.self) { item in
                     Button {
+                        if item != "Contacts" && item != "All" { openRecent() }
                         filter = item
                         search = ""
                         searching = false
@@ -820,7 +1354,7 @@ private struct PhoneReferenceHome: View {
                 }
                 Text("System call log, voicemail and spam records are not available to this app.")
                     .font(.subheadline).foregroundStyle(palette.muted)
-                Button("Open keypad", action: openKeypad)
+                Button("Recent Calls", action: openRecent)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(palette.blue)
                     .frame(minHeight: 44)
             }.padding(12).frame(maxWidth: .infinity, alignment: .leading).card(palette)
@@ -847,4 +1381,35 @@ private extension View {
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border, lineWidth: 0.65) }
             .shadow(color: palette.shadow, radius: 2, x: 0, y: 1)
     }
+}
+
+// Apple EventKitUI iOS 17+ out-of-process editor; only the person can save.
+@available(iOS 17.0, *)
+private struct BirthdayCalendarEditor: UIViewControllerRepresentable {
+    let title: String
+    let date: Date
+    let dismiss: () -> Void
+    final class Coordinator: NSObject, EKEventEditViewDelegate {
+        let store = EKEventStore()
+        let onClose: () -> Void
+        init(onClose: @escaping () -> Void) { self.onClose = onClose }
+        func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
+            onClose()
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(onClose: dismiss) }
+    func makeUIViewController(context: Context) -> EKEventEditViewController {
+        let editor = EKEventEditViewController()
+        editor.eventStore = context.coordinator.store
+        let event = EKEvent(eventStore: context.coordinator.store)
+        let calendar = Calendar(identifier: .gregorian)
+        event.title = title
+        event.isAllDay = true
+        event.startDate = calendar.startOfDay(for: date)
+        event.endDate = calendar.date(byAdding: .day, value: 1, to: event.startDate)
+        editor.event = event
+        editor.editViewDelegate = context.coordinator
+        return editor
+    }
+    func updateUIViewController(_ uiViewController: EKEventEditViewController, context: Context) {}
 }

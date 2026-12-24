@@ -92,12 +92,15 @@ class PhoneHomeTest {
         ui.onNodeWithText("Save").performClick()
         ui.onNodeWithTag("phoneTab_1").performClick()
         ui.onNodeWithText("Repair desk").assertExists()
-        ui.onNodeWithText("Use number").performScrollTo().performClick()
+        ui.onNodeWithText("Repair desk").performTouchInput{longClick()}
+        ui.onNodeWithText("Use number").performClick()
         ui.onNode(hasSetTextAction()).assertTextContains("2025550100")
         ui.onNodeWithTag("phoneTab_1").performClick()
-        ui.onNodeWithText("Remove").performScrollTo().performClick()
+        ui.onNodeWithText("Repair desk").performTouchInput{longClick()}
+        ui.onNodeWithText("Remove saved contact").performClick()
         ui.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
-        ui.onNodeWithText("No saved numbers yet").assertExists()
+        ui.waitUntil(5000){ui.onAllNodesWithText("No saved contacts yet").fetchSemanticsNodes().isNotEmpty()}
+        ui.onNodeWithText("No saved contacts yet").assertExists()
     }
     @Test fun homeRequestsDefaultOnlyOnExplicitTap() {
         var requests=0
@@ -176,6 +179,23 @@ class PhoneHomeTest {
         ui.onNodeWithContentDescription("Back").performClick()
         ui.onNodeWithText("Favorites").performClick()
         ui.onNodeWithText("Favorites & Speed Dial").assertExists()
+    }
+    @Test fun nativeDirectoryAndRecentsRoutesUseRealLocalData() {
+        val local=Memory().apply{entries=listOf(SavedLine("+12025550136","Local test contact"))}
+        val rows=listOf(DisplayCall("+12025550136","Actual test history","Outgoing","",
+            "Today","L",timestampMillis=1720000000000L,durationSeconds=72,callType=2))
+        ui.setContent{PhoneTheme{PhoneHome(local,nativeCalls=rows){error("No call expected")}}}
+        ui.onNodeWithTag("phoneTab_1").performClick()
+        ui.onNodeWithText("Local test contact").performClick()
+        ui.onNodeWithText("Contact Details").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phoneTab_0").performClick()
+        ui.onNodeWithContentDescription("Search contacts and call log").performClick()
+        ui.onNode(hasSetTextAction()).performTextReplacement("Local test")
+        ui.onNodeWithText("Local test contact").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("See all").performScrollTo().performClick()
+        ui.onNodeWithText("Recent Calls").assertExists()
     }
     private fun assertPoliteStatus(message: String) {
         val status = ui.onNode(hasText(message) and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion),

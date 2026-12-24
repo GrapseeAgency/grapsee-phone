@@ -50,6 +50,16 @@ assert 'Uri.fromParts("tel", number, null)' in android
 assert 'PhoneHistory.observe(this)' in android and 'historyObserver?.close()' in android
 assert 'PhoneRole.placeReviewedCall(this,number)' in android and 'rolePicker.launch(request)' in android
 assert 'PhoneKeypad(' in android and 'PhoneHistoryDetail(' in android and 'PhoneFavorites(' in android
+assert all(entry in android for entry in ('PhoneContacts(', 'PhoneContactDetail(', 'PhoneRecentCalls(', 'PhoneSearch('))
+assert 'ContactMetaStore(applicationContext)' in android
+assert 'Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI' in android
+assert 'Intent.ACTION_SENDTO,Uri.fromParts("mailto",email,null)' in android
+assert 'Intent.createChooser(send,"Share contact")' in android
+for name in ('ContactMetaStore.kt','PhoneContacts.kt','PhoneContactDetail.kt','PhoneRecentCalls.kt','PhoneSearch.kt'):
+    source=data('android/app/src/main/java/com/grapsee/phone/'+name)
+    assert not any(marker in source for marker in ('PhonePreviewActivity','Example line','555-0104','Fictional entries'))
+    assert 'ContactsContract' not in source
+
 assert 'FavoriteStore(applicationContext)' in android and 'PhoneRole.availableLines(this@MainActivity)' in android
 assert 'Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)' in android and 'SEND_SMS' not in android
 assert 'Calls.DURATION' in history and 'timestampMillis' in history

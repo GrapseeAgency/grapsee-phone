@@ -135,6 +135,13 @@ internal data class PhonePalette(
                 "clock" -> {drawCircle(color,9f,Offset(12f,12f),style=Stroke(1.8f));line(12f,6f,12f,12f);line(12f,12f,16f,14.5f)}
                 "star" -> poly {moveTo(12f,1.5f);lineTo(15.2f,8f);lineTo(22.4f,9f);lineTo(17.2f,14f);lineTo(18.5f,21.2f);lineTo(12f,17.7f);lineTo(5.5f,21.2f);lineTo(6.8f,14f);lineTo(1.6f,9f);lineTo(8.8f,8f);close()}
                 "check" -> {line(4.5f,12f,9.5f,17f,2.2f);line(9.5f,17f,20f,6.5f,2.2f)}
+                "info" -> {drawCircle(color,9f,Offset(12f,12f),style=Stroke(1.8f));ring(12f,7.2f,1.15f);line(12f,10.5f,12f,16.8f,1.9f)}
+                "edit" -> {drawPath(Path().apply{moveTo(3f,16.8f);lineTo(16.5f,3.3f);lineTo(20.7f,7.5f);lineTo(7.2f,21f);lineTo(3f,21f);close()},color,style=Stroke(1.8f));line(14.6f,5.2f,18.9f,9.5f)}
+                "mail" -> {drawRoundRect(color,Offset(2.5f,4.8f),Size(19f,14.4f),CornerRadius(1.4f),style=Stroke(1.8f));line(3.5f,6f,12f,13f);line(12f,13f,20.5f,6f)}
+                "calendar" -> {drawRoundRect(color,Offset(3f,5f),Size(18f,16f),CornerRadius(1.4f),style=Stroke(1.8f));line(7f,2.5f,7f,7f);line(17f,2.5f,17f,7f);line(3f,10f,21f,10f);drawRoundRect(color,Offset(10f,13.5f),Size(5f,4f),CornerRadius(.6f))}
+                "chevron" -> {line(8f,5f,15f,12f);line(15f,12f,8f,19f)}
+                "close" -> {line(6f,6f,18f,18f,2.2f);line(6f,18f,18f,6f,2.2f)}
+                "share" -> {ring(6f,12f,2.5f);ring(18f,5f,2.5f);ring(18f,19f,2.5f);line(8f,10.7f,16f,6.3f);line(8f,13.3f,16f,17.7f)}
                 "plus" -> {line(12f,5f,12f,19f); line(5f,12f,19f,12f)}
                 "down" -> {line(6f,9f,12f,15f);line(12f,15f,18f,9f)}
                 "in", "out" -> {
@@ -205,6 +212,7 @@ data class DisplayCall(
     modifier: Modifier, lines:List<SavedLine>, readable:Boolean, warning:String,
     onKeypad:()->Unit,onContacts:()->Unit,onUseNumber:(String)->Unit,onSaveNumber:(String)->Unit,
     onFavorites:()->Unit={},onHistory:(String)->Unit={},favoriteNumbers:List<String> = lines.map{it.number},
+    onRecentCalls:()->Unit={},onSearch:(String)->Unit={},
     readiness:DialerReadiness?=null, requestDefault:(()->Unit)?=null,
     requestRoleInfo:(()->Unit)?=null,requestRoleHelp:(()->Unit)?=null,
     requestCalling:(()->Unit)?=null, requestHistory:(()->Unit)?=null, stopHistory:(()->Unit)?=null,
@@ -235,13 +243,10 @@ data class DisplayCall(
             .clip(CircleShape).background(p.card).border(0.65.dp,p.border,CircleShape)
             .heightIn(min=49.dp).padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically) {
             GlyphButton("menu","Phone menu",{focus.clearFocus();panel="menu"},p.muted)
-            BasicTextField(value=query,onValueChange={query=it},singleLine=true,
-                textStyle=TextStyle(color=p.ink,fontSize=13.sp,lineHeight=17.sp,letterSpacing=0.sp),cursorBrush=SolidColor(p.accent),
-                modifier=Modifier.weight(1f).heightIn(min=44.dp).semantics {contentDescription="Search contacts and call log"},
-                decorationBox={inner->Box(contentAlignment=Alignment.CenterStart) {
-                    if(query.isEmpty()) Text("Search contacts & call log…",color=p.muted,fontSize=13.sp,lineHeight=17.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    inner()
-                }})
+            Box(Modifier.weight(1f).heightIn(min=44.dp).clickable(role=Role.Button){onSearch(query)}
+                .semantics{contentDescription="Search contacts and call log"},contentAlignment=Alignment.CenterStart) {
+                Text("Search contacts & call log…",color=p.muted,fontSize=13.sp,lineHeight=17.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
             GlyphButton("mic","Voice search",{focus.clearFocus();panel="voice"},p.muted,38)
             Box(Modifier.size(40.dp).clip(CircleShape).clickable(role=Role.Button){focus.clearFocus();panel="profile"}
                 .semantics {contentDescription="Phone profile"},contentAlignment=Alignment.Center) {
@@ -310,9 +315,12 @@ data class DisplayCall(
                     }
                 }
                 if(calls.isNotEmpty()) {
-                    calls.groupBy{it.group}.forEach { (group,entries)->
-                        Text(group,color=p.ink,fontWeight=FontWeight.Medium,fontSize=13.sp,
-                            modifier=Modifier.padding(start=15.dp,top=17.dp,bottom=8.dp).semantics{heading()})
+                    calls.groupBy{it.group}.entries.forEachIndexed { index,(group,entries)->
+                        Row(Modifier.fillMaxWidth().padding(start=15.dp,top=17.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text(group,color=p.ink,fontWeight=FontWeight.Medium,fontSize=13.sp,modifier=Modifier.weight(1f).semantics{heading()})
+                            if(index==0) Text("See all",color=p.accent,fontSize=12.sp,
+                                modifier=Modifier.clickable(role=Role.Button,onClick=onRecentCalls).padding(horizontal=4.dp,vertical=4.dp))
+                        }
                         entries.forEach { entry ->
                             CallCard(entry,onUseNumber,onSaveNumber,{panel="block"},{onHistory(entry.number)})
                             Spacer(Modifier.height(3.dp))
@@ -345,7 +353,10 @@ data class DisplayCall(
                             readiness?.canReadHistory==true -> "Android did not return the call log. Try again after checking phone permissions."
                             else -> "Enable call history in phone setup to show supported recent calls. Your saved numbers stay private in Grapsee."
                         },color=p.muted,fontSize=12.sp)
-                        if(selected==0) TextButton(onClick=onKeypad,contentPadding=PaddingValues(0.dp)) {Text("Open keypad")}
+                        if(selected==0) {
+                            TextButton(onClick=onKeypad,contentPadding=PaddingValues(0.dp)) {Text("Open keypad")}
+                            TextButton(onClick=onRecentCalls,contentPadding=PaddingValues(0.dp)) {Text("Recent Calls")}
+                        }
                         if(query.isNotBlank() && saved.isNotEmpty()) TextButton(onClick={selected=2},contentPadding=PaddingValues(0.dp)) {Text("Show saved contacts")}
                     }
                 }
@@ -367,10 +378,13 @@ data class DisplayCall(
                             TextButton(onClick={panel="";onContacts()}) {Text("Saved contacts")}
                             TextButton(onClick={panel="";onKeypad()}) {Text("Keypad")}
                             TextButton(onClick={panel="";onFavorites()}) {Text("Favorites & Speed Dial")}
+                            TextButton(onClick={panel="";onRecentCalls()}) {Text("Recent Calls")}
+                            TextButton(onClick={panel="";onSearch("")}) {Text("Phone Search")}
                             if(requestDefault!=null && !isDefault) TextButton(onClick={panel="";requestDefault()}) {Text("Set as default phone")}
                         }
                         "profile" -> {
                             Text("No account is required. Saved numbers are kept on this device.")
+                            TextButton(onClick={panel="";onContacts()}) {Text("Local My Card")}
                             if(readiness?.canReadHistory==true) stopHistory?.let {
                                 TextButton(onClick={panel="";it()}) { Text("Turn off call history") }
                             }

@@ -9,6 +9,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import android.telecom.PhoneAccountHandle
 import android.provider.Settings
+import android.provider.CalendarContract
+import java.time.LocalDate
+import java.time.ZoneOffset
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import android.net.Uri
@@ -168,6 +171,49 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(false)
     }
 
+    // All of these open a system composer or chooser on a deliberate user tap.
+    // No email/message/event is sent or saved automatically, and no provider writes occur here.
+    private fun openEmailDraft(email:String):Boolean {
+        if(email.length>254 || !email.contains('@') || email.any{it.isWhitespace()||it.isISOControl()}) return false
+        return runCatching {
+            startActivity(Intent(Intent.ACTION_SENDTO,Uri.fromParts("mailto",email,null)))
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun openBirthdayDraft(birthday:String,name:String):Boolean {
+        return runCatching {
+            val born=LocalDate.parse(birthday)
+            val today=LocalDate.now()
+            val next=(today.year..today.year+8).mapNotNull { year ->
+                runCatching{LocalDate.of(year,born.monthValue,born.dayOfMonth)}.getOrNull()
+            }.firstOrNull{!it.isBefore(today)} ?: return false
+            val from=next.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            val to=next.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            val draft=Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI)
+                .putExtra(CalendarContract.Events.TITLE,"$name birthday")
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,from)
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME,to)
+                .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY,true)
+            startActivity(draft)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun openContactShare(line:SavedLine,meta:ContactMeta):Boolean {
+        val contact=buildString {
+            append(line.name);append("\n");append(line.number)
+            if(meta.secondaryNumber.isNotBlank()){append("\n");append(meta.secondaryNumber)}
+            if(meta.email.isNotBlank()){append("\n");append(meta.email)}
+        }
+        // Private notes, birthday, profile, history and line preferences are not shared.
+        return runCatching {
+            val send=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,contact)
+            startActivity(Intent.createChooser(send,"Share contact"))
+            true
+        }.getOrDefault(false)
+    }
+
     override fun onResume() {
         super.onResume()
         active=true
@@ -224,13 +270,13 @@ class MainActivity : ComponentActivity() {
                     } else emptyList()
                     callLines=if(PhoneRole.isDefault(this@MainActivity)&&PhoneRole.canPlaceCall(this@MainActivity)) actual else emptyList()
                 }
-                PhoneHome(remember { LineStore(applicationContext) }, favoriteStore=remember{FavoriteStore(applicationContext)},readiness=state,
+                PhoneHome(remember { LineStore(applicationContext) }, favoriteStore=remember{FavoriteStore(applicationContext)},contactStore=remember{ContactMetaStore(applicationContext)},readiness=state,
                     requestRole=::requestRole, requestRoleInfo=::openPhoneAppInfo, requestRoleHelp=::openRestrictedSettingsHelp, requestCalling=::requestCallPermission,
                     requestHistory=::requestHistoryPermission, stopHistory=::stopHistory, requestNotifications=::requestNotifications,
                     requestFullScreen=::requestFullScreen, nativeCalls=if(state.canReadHistory) calls else null, historyLoading=historyLoading,roleStatus=roleStatus,
                     inboundDraft=seed, inboundVersion=seedVersion,
                     availableLines=if(state.isDefault && state.canCall) callLines else emptyList(),
-                    messageDraft=::openMessageDraft,
+                    messageDraft=::openMessageDraft,emailDraft=::openEmailDraft,calendarDraft=::openBirthdayDraft,shareContact=::openContactShare,
                     directLineCall={n,account->PhoneRole.placeReviewedCall(this,n,account)},
                     directCall={ number -> PhoneRole.placeReviewedCall(this,number) }
                 ) { number ->
@@ -251,13 +297,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 @Composable
-internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,
+internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactStore:ContactMetaStore?=null,
     readiness: DialerReadiness? = null, requestRole: (() -> Unit)? = null,
     requestRoleInfo: (() -> Unit)? = null, requestRoleHelp: (() -> Unit)? = null,
     requestCalling: (() -> Unit)? = null, requestHistory: (() -> Unit)? = null, stopHistory: (() -> Unit)? = null,
     requestNotifications: (() -> Unit)? = null, requestFullScreen: (() -> Unit)? = null,
     nativeCalls: List<DisplayCall>? = null, historyLoading:Boolean=false,roleStatus:String="", inboundDraft: String? = null, inboundVersion: Int = 0,
     availableLines:List<AvailableLine> = emptyList(), messageDraft:((String)->Boolean)?=null,
+    emailDraft:((String)->Boolean)?=null,calendarDraft:((String,String)->Boolean)?=null,shareContact:((SavedLine,ContactMeta)->Boolean)?=null,
     directLineCall:((String,PhoneAccountHandle)->Boolean)?=null,
     directCall: ((String) -> Boolean)? = null, handoff: (String) -> Boolean) {
     var number by rememberSaveable { mutableStateOf("") }
@@ -268,6 +315,14 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,
     var showingFavorites by rememberSaveable { mutableStateOf(false) }
     var addingFavorite by rememberSaveable { mutableStateOf(false) }
     var detailNumber by remember { mutableStateOf<String?>(null) }
+    var contactNumber by remember { mutableStateOf<String?>(null) }
+    var showingRecents by rememberSaveable { mutableStateOf(false) }
+    var showingSearch by rememberSaveable { mutableStateOf(false) }
+    var initialQuery by rememberSaveable { mutableStateOf("") }
+    var initialSearchFilter by rememberSaveable { mutableIntStateOf(0) }
+    var contactMeta by remember { mutableStateOf<Map<String,ContactMeta>>(emptyMap()) }
+    var localProfile by remember { mutableStateOf(LocalPhoneProfile()) }
+    var contactsMetaReady by remember { mutableStateOf(false) }
     var selectedLine by rememberSaveable { mutableStateOf<PhoneAccountHandle?>(null) }
     var reviewedLine by rememberSaveable { mutableStateOf<PhoneAccountHandle?>(null) }
     var readable by remember { mutableStateOf(false) }
@@ -308,11 +363,17 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,
             warning="Call history is no longer available."
         }
     }
+    LaunchedEffect(lines,contactNumber) {
+        if(contactNumber!=null && lines.none{it.number==contactNumber}) contactNumber=null
+    }
     LaunchedEffect(inboundVersion) {
         if (inboundVersion > handledSeed && inboundDraft != null) {
             handledSeed=inboundVersion
             number=inboundDraft
             detailNumber=null
+            contactNumber=null
+            showingRecents=false
+            showingSearch=false
             showingFavorites=false
             addingFavorite=false
             tab=2
@@ -341,6 +402,11 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,
             pref.onSuccess { favorites=it;favoritesReady=true }.onFailure {
                 warning="Favorites could not be loaded. Your saved numbers have not been changed."
             }
+            val details=withContext(Dispatchers.IO){runCatching{
+                Pair(contactStore?.read(saved)?:emptyMap(),contactStore?.readProfile()?:LocalPhoneProfile())
+            }}
+            details.onSuccess{(record,profile)->contactMeta=record;localProfile=profile;contactsMetaReady=true}
+                .onFailure{warning="Local contact details could not be loaded."}
             readable=true
         }.onFailure { warning = "Saved numbers could not be loaded. Your existing list has not been changed." }
     }
@@ -368,6 +434,13 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,
                     if(prefOk) { favorites=updated; warning="" }
                     else { favorites=favorites.reconcile(next); warning="Saved number changed, but favorite preferences could not be saved." }
                 } else warning=""
+                if(contactsMetaReady) {
+                    val safeMeta=contactMeta.filterKeys{n->next.any{it.number==n}}
+                    if(safeMeta!=contactMeta) {
+                        val metaOk=withContext(Dispatchers.IO){runCatching{contactStore?.write(safeMeta)?:true}.getOrDefault(false)}
+                        if(metaOk) contactMeta=safeMeta else warning="Saved number changed, but local details could not be updated."
+                    }
+                }
                 dialog=""
                 if(addRequested && addingFavorite) { addingFavorite=false; showingFavorites=true; tab=0 }
             } else { dialog = ""; warning = "Could not save the change. Try again." }
@@ -384,18 +457,48 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,
             busy=false
         }
     }
+    fun saveContactMeta(number:String,record:ContactMeta) {
+        val valid=record.validated()
+        if(valid==null) {warning="Check the contact details and try again.";return}
+        if(!contactsMetaReady || busy || lines.none{it.number==number}) {warning="Local contact details are not available.";return}
+        val previous=contactMeta[number]
+        if(valid.preferredLineKey.isNotBlank() && valid.preferredLineKey!=previous?.preferredLineKey &&
+            availableLines.none{it.contactKey()==valid.preferredLineKey}) {
+            warning="The preferred calling line is no longer available.";return
+        }
+        val next=contactMeta+(number to valid)
+        busy=true
+        scope.launch{
+            val ok=withContext(Dispatchers.IO){runCatching{contactStore?.write(next)?:true}.getOrDefault(false)}
+            if(ok){contactMeta=next;warning=""} else warning="Could not save local contact details."
+            busy=false
+        }
+    }
+    fun saveLocalProfile(profile:LocalPhoneProfile) {
+        val valid=profile.validated()
+        if(valid==null || !contactsMetaReady || busy){warning="Check My Card details and try again.";return}
+        busy=true
+        scope.launch {
+            val ok=withContext(Dispatchers.IO){runCatching{contactStore?.writeProfile(valid)?:true}.getOrDefault(false)}
+            if(ok){localProfile=valid;warning=""}else warning="Could not save My Card."
+            busy=false
+        }
+    }
     val palette=phonePalette()
     fun goTo(i:Int) {
         focusManager.clearFocus(force=true)
         detailNumber=null
+        contactNumber=null
         showingFavorites=false
+        showingRecents=false
+        showingSearch=false
         if(i!=2) addingFavorite=false
         tab=i
         warning=""
         draftFeedback=null
         restoreEditorOnClose=false
     }
-    fun review(value:String=number) {
+    fun review(value:String=number,account:PhoneAccountHandle?=selectedLine) {
         val safe=DialRules.normalize(value)?:return
         val fromEditor=editorFocused && tab==2
         if(tab!=2) {goTo(2);number=value}
@@ -409,9 +512,53 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,
         if(fromEditor) focusManager.clearFocus(force=true)
         chosen=safe
         reviewedForCall=readiness?.isDefault==true
-        reviewedLine=if(reviewedForCall) selectedLine else null
+        reviewedLine=if(reviewedForCall) account else null
         draftFeedback=null
         dialog="dial"
+    }
+    fun contactReview(primary:String,target:String=primary) {
+        val record=contactMeta[primary]
+        val key=record?.preferredLineKey.orEmpty()
+        if(key.isNotBlank()) {
+            val line=availableLines.firstOrNull{it.contactKey()==key}
+            if(line==null) {
+                goTo(2);number=target;selectedLine=null
+                draftFeedback="The contact's preferred calling line is unavailable. Choose a supported line before reviewing."
+                return
+            }
+            review(target,line.handle)
+            return
+        }
+        review(target)
+    }
+    fun editSavedName(value:String) {
+        val current=lines.firstOrNull{it.number==value}?:return
+        chosen=current.number
+        label=current.name
+        addingFavorite=false
+        dialog="save"
+    }
+    fun removeSaved(value:String) {
+        if(lines.none{it.number==value}) return
+        chosen=value
+        addingFavorite=false
+        // Called only by the contact view's explicit local-delete confirmation.
+        persist(lines.filterNot{it.number==value})
+    }
+    fun openContact(value:String) {
+        if(lines.any{it.number==value}) contactNumber=value
+    }
+    fun openHistory(value:String) {
+        if(nativeCalls.orEmpty().any{it.number==value && DialRules.normalize(it.number)==it.number}) detailNumber=value
+    }
+    fun openRecents() {
+        goTo(0);showingRecents=true
+    }
+    fun openSearch(query:String="",filter:Int=0) {
+        initialQuery=query.take(256)
+        initialSearchFilter=filter
+        showingSearch=true
+        warning=""
     }
     fun saveNumber(value:String=number) {
         val safe=DialRules.normalize(value)?:return
@@ -427,22 +574,51 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,
     }
     val voicemailLine=availableLines.firstOrNull{it.handle==selectedLine} ?: availableLines.singleOrNull()
     val voicemail=voicemailLine?.voicemail?.takeIf{DialRules.normalize(it)==it}
-    BackHandler(enabled=detailNumber!=null || showingFavorites) {
-        if(detailNumber!=null) detailNumber=null else showingFavorites=false
+    BackHandler(enabled=detailNumber!=null || contactNumber!=null || showingSearch || showingRecents || showingFavorites) {
+        when {
+            detailNumber!=null->detailNumber=null
+            contactNumber!=null->contactNumber=null
+            showingSearch->showingSearch=false
+            showingRecents->showingRecents=false
+            else->showingFavorites=false
+        }
     }
     val currentDetail=nativeCalls?.firstOrNull{it.number==detailNumber}?.let { entry ->
         lines.firstOrNull{it.number==entry.number}?.let { local -> entry.copy(title=local.name,initials=local.name.take(1).uppercase(),contact=true) } ?: entry
     }
-    Scaffold(containerColor=palette.page,bottomBar={if(detailNumber==null) PhoneNavigation(tab,::goTo)}) { insets ->
+    val currentContact=lines.firstOrNull{it.number==contactNumber}
+    Scaffold(containerColor=palette.page,bottomBar={if(detailNumber==null && contactNumber==null && !showingSearch) PhoneNavigation(tab,::goTo)}) { insets ->
         when {
             detailNumber!=null && currentDetail!=null -> PhoneHistoryDetail(
                 entry=currentDetail,calls=nativeCalls,onBack={detailNumber=null},
-                onCall={review(it)},onMessage=::openMessage,onContact={saveNumber(it)},modifier=Modifier.fillMaxSize().padding(insets).imePadding(),warning=warning
+                onCall={contactReview(it)},onMessage=::openMessage,onContact={value->if(lines.any{it.number==value}){detailNumber=null;openContact(value)}else saveNumber(value)},modifier=Modifier.fillMaxSize().padding(insets).imePadding(),warning=warning
             )
+            contactNumber!=null && currentContact!=null -> PhoneContactDetail(
+                line=currentContact,meta=contactMeta[currentContact.number]?:ContactMeta(),
+                favorite=currentContact.number in favorites.order,history=nativeCalls,availableLines=availableLines,
+                onBack={contactNumber=null},onFavorite={
+                    val n=currentContact.number
+                    changeFavorites(favorites.copy(order=if(n in favorites.order) favorites.order.filterNot{it==n} else favorites.order+n))
+                },
+                onEditName={editSavedName(currentContact.number)},onSaveMeta={saveContactMeta(currentContact.number,it)},
+                onCall={contactReview(currentContact.number,it)},onMessage=::openMessage,
+                onEmail={if(emailDraft?.invoke(it)!=true) warning="No compatible email composer is available."},
+                onCalendar={date,name->if(calendarDraft?.invoke(date,name)!=true) warning="No compatible calendar composer is available."},
+                onShare={line,meta->if(shareContact?.invoke(line,meta)!=true) warning="No compatible share chooser is available."},
+                onRemove={removeSaved(currentContact.number)},onHistory=::openHistory,
+                modifier=Modifier.fillMaxSize().padding(insets).imePadding(),warning=warning
+            )
+            showingSearch -> PhoneSearch(lines=lines,favorites=favorites,calls=nativeCalls,
+                onBack={showingSearch=false},onCall={contactReview(it)},onMessage=::openMessage,onContact={openContact(it.number)},
+                onInfo={openHistory(it.number)},modifier=Modifier.fillMaxSize().padding(insets).imePadding(),
+                initialQuery=initialQuery,initialFilter=initialSearchFilter,metadata=contactMeta,warning=warning)
+            showingRecents -> PhoneRecentCalls(calls=nativeCalls,onBack={showingRecents=false},
+                onSearch={openSearch(filter=2)},onKeypad={goTo(2)},onCall={contactReview(it)},onInfo={openHistory(it.number)},
+                onSave={saveNumber(it)},modifier=Modifier.fillMaxSize().padding(insets).imePadding(),warning=warning)
             showingFavorites -> PhoneFavorites(
                 lines=lines,state=favorites,history=nativeCalls,voicemailLabel=if(voicemail!=null) voicemailLine?.label else null,
                 onChange=::changeFavorites,onBack={showingFavorites=false},
-                onAddByDial={goTo(2);addingFavorite=true},onCall={review(it)},onMessage=::openMessage,
+                onAddByDial={goTo(2);addingFavorite=true},onCall={contactReview(it)},onMessage=::openMessage,
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),warning=warning
             )
             tab==0 -> HomeDashboard(
@@ -451,8 +627,9 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,
                 readiness=readiness,requestDefault=requestRole,requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp,requestCalling=requestCalling,
                 requestHistory=requestHistory,stopHistory=stopHistory,requestNotifications=requestNotifications,
                 requestFullScreen=requestFullScreen,nativeCalls=nativeCalls,historyLoading=historyLoading,
-                onKeypad={goTo(2)},onContacts={goTo(1)},onUseNumber={review(it)},onSaveNumber={saveNumber(it)},
-                onFavorites={showingFavorites=true},onHistory={n->if(nativeCalls.orEmpty().any{it.number==n}) detailNumber=n}
+                onKeypad={goTo(2)},onContacts={goTo(1)},onUseNumber={contactReview(it)},onSaveNumber={saveNumber(it)},
+                onFavorites={showingFavorites=true},onHistory=::openHistory,onRecentCalls=::openRecents,
+                onSearch={openSearch(it)}
             )
             tab==2 -> PhoneKeypad(
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),number=number,
@@ -487,23 +664,10 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,
                         requestHistory,requestNotifications,requestFullScreen,forKeypad=true,requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp)
                 }
             )
-            else -> Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).imePadding().padding(horizontal=22.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Text("Saved numbers",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.SemiBold,modifier=Modifier.semantics{heading()})
-                Text("Numbers you choose to keep here. Your device contacts are never imported.")
-                if(warning.isNotEmpty()) Text(warning,color=MaterialTheme.colorScheme.error)
-                if(lines.isEmpty() && readable) OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp)) {
-                    Text("No saved numbers yet",style=MaterialTheme.typography.titleMedium)
-                    Text("Enter a number on the keypad, then give it a name.")
-                    TextButton(onClick={goTo(2)}){Text("Open keypad")}
-                } }
-                lines.forEach { line -> OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
-                    Text(line.name,style=MaterialTheme.typography.titleMedium);Text(line.number)
-                    Row {
-                        TextButton(onClick={goTo(2);number=line.number}){Text("Use number")}
-                        TextButton(onClick={chosen=line.number;dialog="remove"},enabled=!busy && readable){Text("Remove")}
-                    }
-                } } }
-            }
+            else -> PhoneContacts(lines=lines,favorites=favorites,metadata=contactMeta,profile=localProfile,
+                onOpen=::openContact,onCall={contactReview(it)},onAdd={goTo(2)},onProfile=::saveLocalProfile,
+                onSearch={openSearch(it,1)},onRemove=::removeSaved,onUse={goTo(2);number=it},
+                modifier=Modifier.fillMaxSize().padding(insets).imePadding(),warning=warning)
         }
     }
     when(dialog) {

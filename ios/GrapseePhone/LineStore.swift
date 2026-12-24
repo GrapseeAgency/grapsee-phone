@@ -26,6 +26,17 @@ enum LineStore {
         }
         return lines
     }
+    private static func localDetailsFile() throws -> URL {
+        try file().deletingLastPathComponent().appendingPathComponent("local-details-v1.json")
+    }
+    static func readLocalDetails() throws -> Data? {
+        let location = try localDetailsFile()
+        do { return try Data(contentsOf: location) }
+        catch let e as NSError where e.domain == NSCocoaErrorDomain && e.code == NSFileReadNoSuchFileError { return nil }
+    }
+    static func writeLocalDetails(_ data: Data) throws {
+        try data.write(to: localDetailsFile(), options: [.atomic, .completeFileProtection])
+    }
     static func write(_ lines: [SavedLine]) throws {
         try JSONEncoder().encode(lines).write(to: file(), options: [.atomic, .completeFileProtection])
     }
