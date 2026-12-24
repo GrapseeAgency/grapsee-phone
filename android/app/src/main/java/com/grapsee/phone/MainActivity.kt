@@ -36,6 +36,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal const val ROLE_NOT_GRANTED_MESSAGE = "Android did not grant Grapsee the default phone role."
+private const val RESTRICTED_SETTINGS_HELP = "https://support.google.com/android/answer/12623953"
+
 private const val HANDOFF_UNAVAILABLE_WARNING = "No compatible phone app is available on this device."
 
 internal data class DialerReadiness(
@@ -60,11 +63,16 @@ class MainActivity : ComponentActivity() {
         }
     }
     private val rolePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        roleStatus = if (PhoneRole.isDefault(this)) "" else "Grapsee was not selected. You can choose it whenever you are ready."
+        roleStatus = if (PhoneRole.isDefault(this)) "" else ROLE_NOT_GRANTED_MESSAGE
         refreshReadiness()
     }
     private val systemSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshReadiness() }
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshReadiness() }
+    private val historyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // An OS denial is not durable consent, even if Android grants a role again later.
+        choices.edit().putBoolean("history-enabled",granted && PhoneHistory.canRead(this)).apply()
+        refreshReadiness()
+    }
 
     private val choices get() = getSharedPreferences("phone-feature-choices", MODE_PRIVATE)
     private fun wantsHistory() = choices.getBoolean("history-enabled", false) && PhoneHistory.canRead(this)
@@ -73,6 +81,9 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshReadiness() {
         readiness=computeReadiness()
+        if(!readiness.isDefault && choices.getBoolean("history-enabled",false)) {
+            choices.edit().putBoolean("history-enabled",false).apply()
+        }
         if(readiness.isDefault) roleStatus=""
         if(active && readiness.canReadHistory) {
             if(historyObserver==null) historyObserver=PhoneHistory.observe(this) { refreshReadiness() }
@@ -96,15 +107,35 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // These actions only open public OS settings/help on an explicit tap.
+    // They do not change restricted settings, permissions, or the dialer role.
+    private fun openPhoneAppInfo() {
+        runCatching {
+            systemSettings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package",packageName,null)))
+        }.onFailure {
+            roleStatus="Android could not open App info. Review Grapsee Phone in your device's Apps settings."
+        }
+    }
+
+    private fun openRestrictedSettingsHelp() {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(RESTRICTED_SETTINGS_HELP)))
+        }.onFailure {
+            roleStatus="Android Help could not be opened. Review your device's official restricted-settings guidance."
+        }
+    }
+
     private fun requestCallPermission() {
         if (PhoneRole.isDefault(this) && !PhoneRole.canPlaceCall(this)) permission.launch(Manifest.permission.CALL_PHONE)
     }
 
     private fun requestHistoryPermission() {
         if (!PhoneRole.isDefault(this)) return
-        choices.edit().putBoolean("history-enabled",true).apply()
-        if (!PhoneHistory.canRead(this)) permission.launch(Manifest.permission.READ_CALL_LOG)
-        else refreshReadiness()
+        if (PhoneHistory.canRead(this)) {
+            choices.edit().putBoolean("history-enabled",true).apply()
+            refreshReadiness()
+        } else historyPermission.launch(Manifest.permission.READ_CALL_LOG)
     }
 
     private fun stopHistory() {
@@ -151,12 +182,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("phone-inbound-version", seedVersion)
+        outState.putString("phone-role-status",roleStatus)
         super.onSaveInstanceState(outState)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(navigationBarStyle=SystemBarStyle.auto(0xFFF6F5F0.toInt(),0xFF17191D.toInt()))
+        roleStatus=savedInstanceState?.getString("phone-role-status").orEmpty()
         seed = PhoneRole.dialDraft(intent)
         seedVersion=savedInstanceState?.getInt("phone-inbound-version") ?: if (seed != null) 1 else 0
         refreshReadiness()
@@ -175,7 +208,7 @@ class MainActivity : ComponentActivity() {
                     historyLoading=false
                 }
                 PhoneHome(remember { LineStore(applicationContext) }, readiness=state,
-                    requestRole=::requestRole, requestCalling=::requestCallPermission,
+                    requestRole=::requestRole, requestRoleInfo=::openPhoneAppInfo, requestRoleHelp=::openRestrictedSettingsHelp, requestCalling=::requestCallPermission,
                     requestHistory=::requestHistoryPermission, stopHistory=::stopHistory, requestNotifications=::requestNotifications,
                     requestFullScreen=::requestFullScreen, nativeCalls=if(state.canReadHistory) calls else null, historyLoading=historyLoading,roleStatus=roleStatus,
                     inboundDraft=seed, inboundVersion=seedVersion,
@@ -200,6 +233,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 internal fun PhoneHome(store: Lines,
     readiness: DialerReadiness? = null, requestRole: (() -> Unit)? = null,
+    requestRoleInfo: (() -> Unit)? = null, requestRoleHelp: (() -> Unit)? = null,
     requestCalling: (() -> Unit)? = null, requestHistory: (() -> Unit)? = null, stopHistory: (() -> Unit)? = null,
     requestNotifications: (() -> Unit)? = null, requestFullScreen: (() -> Unit)? = null,
     nativeCalls: List<DisplayCall>? = null, historyLoading:Boolean=false,roleStatus:String="", inboundDraft: String? = null, inboundVersion: Int = 0,
@@ -284,7 +318,7 @@ internal fun PhoneHome(store: Lines,
             HomeDashboard(
                 modifier = Modifier.fillMaxSize().padding(insets).imePadding(),
                 lines = lines, readable = readable, warning = warning, roleStatus=roleStatus,
-                readiness=readiness, requestDefault=requestRole, requestCalling=requestCalling,
+                readiness=readiness, requestDefault=requestRole, requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp,requestCalling=requestCalling,
                 requestHistory=requestHistory, stopHistory=stopHistory, requestNotifications=requestNotifications,
                 requestFullScreen=requestFullScreen, nativeCalls=nativeCalls,historyLoading=historyLoading,
                 onKeypad = { goTo(2) }, onContacts = { goTo(1) },
@@ -306,7 +340,7 @@ internal fun PhoneHome(store: Lines,
             if (warning.isNotEmpty()) Text(warning, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (tab == 2) {
                 if(readiness!=null) PhoneSetupCard(readiness,roleStatus,requestRole,requestCalling,
-                    requestHistory,requestNotifications,requestFullScreen,forKeypad=true)
+                    requestHistory,requestNotifications,requestFullScreen,forKeypad=true,requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp)
                 OutlinedTextField(value=number, onValueChange={ number=it; warning=""; draftFeedback=null }, label={ Text("Phone number") },
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone), singleLine=true,shape=RoundedCornerShape(16.dp),
                     modifier=Modifier.fillMaxWidth().focusRequester(editorFocus).onFocusChanged { editorFocused = it.isFocused },

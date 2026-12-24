@@ -11,6 +11,7 @@ PHONE_UI_MARKERS = (
     b"confirmationIsRequiredAndCancellationKeepsDraft",
     b"happySaveRecallAndRemoveNeverHandOff",
     b"freshHomeDisplaysOnlyProvidedHistory",
+    b"deniedRoleShowsManualReviewWithoutGrantingAnything",
 )
 
 

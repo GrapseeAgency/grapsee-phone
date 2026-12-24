@@ -139,6 +139,22 @@ class PhoneHomeTest {
         ui.onNodeWithText("+1 202-555-0138").assertDoesNotExist()
         ui.onNodeWithText("No recent calls").assertExists()
     }
+    @Test fun deniedRoleShowsManualReviewWithoutGrantingAnything() {
+        var retries=0
+        var settings=0
+        var help=0
+        ui.setContent { PhoneTheme { PhoneHome(Memory(),readiness=DialerReadiness(),
+            roleStatus=ROLE_NOT_GRANTED_MESSAGE,requestRole={retries++},
+            requestRoleInfo={settings++},requestRoleHelp={help++}) { error("No call expected") } } }
+        ui.onNodeWithText(ROLE_NOT_GRANTED_MESSAGE).assertExists()
+        ui.onNodeWithText("Enable call history").assertDoesNotExist()
+        ui.onNodeWithText("Enable calling").assertDoesNotExist()
+        ui.runOnIdle { assertEquals(listOf(0,0,0),listOf(retries,settings,help)) }
+        ui.onNodeWithText("Review app info").performScrollTo().performClick()
+        ui.onNodeWithText("Android restricted-settings help").performScrollTo().performClick()
+        ui.onNodeWithText("Try default-phone selection again").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(listOf(1,1,1),listOf(retries,settings,help)) }
+    }
     private fun assertPoliteStatus(message: String) {
         val status = ui.onNode(hasText(message) and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion),
             useUnmergedTree = true).fetchSemanticsNode()

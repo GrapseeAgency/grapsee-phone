@@ -181,6 +181,7 @@ data class DisplayCall(
     modifier: Modifier, lines:List<SavedLine>, readable:Boolean, warning:String,
     onKeypad:()->Unit,onContacts:()->Unit,onUseNumber:(String)->Unit,onSaveNumber:(String)->Unit,
     readiness:DialerReadiness?=null, requestDefault:(()->Unit)?=null,
+    requestRoleInfo:(()->Unit)?=null,requestRoleHelp:(()->Unit)?=null,
     requestCalling:(()->Unit)?=null, requestHistory:(()->Unit)?=null, stopHistory:(()->Unit)?=null,
     requestNotifications:(()->Unit)?=null, requestFullScreen:(()->Unit)?=null,
     nativeCalls:List<DisplayCall>?=null, historyLoading:Boolean=false,roleStatus:String=""
@@ -264,7 +265,7 @@ data class DisplayCall(
                     }
                 }
                 if(readiness!=null) PhoneSetupCard(readiness,roleStatus, requestDefault,requestCalling,
-                    requestHistory,requestNotifications,requestFullScreen,Modifier.padding(top=9.dp))
+                    requestHistory,requestNotifications,requestFullScreen,Modifier.padding(top=9.dp),requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp)
                 if(warning.isNotEmpty()) Text(warning,color=p.danger,fontSize=12.sp,modifier=Modifier.padding(vertical=8.dp))
                 if(selected==2 && saved.isNotEmpty()) {
                     Text("Saved contacts",color=p.ink,fontWeight=FontWeight.Medium,fontSize=13.sp,modifier=Modifier.padding(top=17.dp,bottom=8.dp,start=14.dp))
@@ -354,7 +355,7 @@ data class DisplayCall(
 @Composable internal fun PhoneSetupCard(
     readiness:DialerReadiness,roleStatus:String,requestDefault:(()->Unit)?,requestCalling:(()->Unit)?,
     requestHistory:(()->Unit)?,requestNotifications:(()->Unit)?,requestFullScreen:(()->Unit)?,
-    modifier:Modifier=Modifier,forKeypad:Boolean=false
+    modifier:Modifier=Modifier,forKeypad:Boolean=false,requestRoleInfo:(()->Unit)?=null,requestRoleHelp:(()->Unit)?=null
 ) {
     val p=phonePalette()
     if(!readiness.isDefault) {
@@ -362,7 +363,15 @@ data class DisplayCall(
             Text("Choose Grapsee as your phone app",fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Medium,color=p.ink)
             Text(if(roleStatus.isBlank()) "Use the system role picker to enable calling in Grapsee." else roleStatus,
                 fontSize=12.sp,lineHeight=15.sp,color=p.muted)
-            requestDefault?.let { TextButton(onClick=it,contentPadding=PaddingValues(0.dp)) {Text("Set as default phone")} }
+            if(roleStatus.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text("If Android displayed a restricted-settings warning, a downloaded APK may be subject to extra checks. Grapsee cannot override this protection. Your current phone app stays selected until Android grants the role.",
+                    fontSize=12.sp,lineHeight=16.sp,color=p.muted)
+                Text("Review only installations you trust.",fontSize=12.sp,lineHeight=15.sp,color=p.muted)
+                requestRoleInfo?.let { TextButton(onClick=it,contentPadding=PaddingValues(0.dp)) { Text("Review app info") } }
+                requestRoleHelp?.let { TextButton(onClick=it,contentPadding=PaddingValues(0.dp)) { Text("Android restricted-settings help") } }
+            }
+            requestDefault?.let { TextButton(onClick=it,contentPadding=PaddingValues(0.dp)) {Text(if(roleStatus.isBlank()) "Set as default phone" else "Try default-phone selection again")} }
         }
     } else if(forKeypad && !readiness.canCall) {
         CardFrame(modifier.fillMaxWidth(),vertical=9) {

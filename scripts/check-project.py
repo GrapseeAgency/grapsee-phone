@@ -16,7 +16,15 @@ assert manifest.find('application').get(ns+'allowBackup') == 'false'
 assert [a.get(ns+'name') for a in manifest.findall('.//action')] == [
     'android.intent.action.MAIN', 'android.intent.action.DIAL', 'android.intent.action.DIAL', 'android.telecom.InCallService']
 svc = manifest.find('application/service')
-assert svc.get(ns+'permission') == 'android.permission.BIND_INCALL_SERVICE'
+assert svc.get(ns+'permission') == 'android.permission.BIND_INCALL_SERVICE' and svc.get(ns+'exported') == 'true'
+metadata={m.get(ns+'name'):m.get(ns+'value') for m in svc.findall('meta-data')}
+assert metadata['android.telecom.IN_CALL_SERVICE_UI']=='true'
+assert metadata['android.telecom.IN_CALL_SERVICE_CAR_MODE_UI']=='false'
+main=manifest.find("application/activity[@"+ns+"name='.MainActivity']")
+assert main.get(ns+'exported')=='true'
+dial=[f for f in main.findall('intent-filter') if f.find("action[@"+ns+"name='android.intent.action.DIAL']") is not None]
+assert len(dial)==2 and all(f.find("category[@"+ns+"name='android.intent.category.DEFAULT']") is not None for f in dial)
+assert {f.find('data').get(ns+'scheme') if f.find('data') is not None else None for f in dial}=={None,'tel'}
 assert manifest.find("application/activity[@"+ns+"name='.TelecomCallActivity']").get(ns+'exported') == 'false'
 role = data('android/app/src/main/java/com/grapsee/phone/PhoneRole.kt')
 history = data('android/app/src/main/java/com/grapsee/phone/PhoneHistory.kt')
@@ -41,6 +49,13 @@ assert android.count('Intent.ACTION_DIAL') == 1 and 'Intent.ACTION_CALL' not in 
 assert 'Uri.fromParts("tel", number, null)' in android
 assert 'PhoneHistory.observe(this)' in android and 'historyObserver?.close()' in android
 assert 'PhoneRole.placeReviewedCall(this,number)' in android and 'rolePicker.launch(request)' in android
+assert 'ROLE_NOT_GRANTED_MESSAGE' in android and 'Settings.ACTION_APPLICATION_DETAILS_SETTINGS' in android
+assert 'https://support.google.com/android/answer/12623953' in android
+assert 'requestRoleInfo=::openPhoneAppInfo' in android and 'requestRoleHelp=::openRestrictedSettingsHelp' in android
+assert 'EnhancedConfirmationManager' not in android and 'Settings.Secure.put' not in android
+assert 'historyPermission.launch(Manifest.permission.READ_CALL_LOG)' in android
+assert 'granted && PhoneHistory.canRead(this)' in android
+assert 'if(!readiness.isDefault && choices.getBoolean("history-enabled",false))' in android
 assert ios.count('openURL(url)') == 1 and 'URL(string:"tel:"+n)' in ios
 assert 'CNContactStore' not in ios and 'CallKit' not in ios
 props = data('android/gradle/wrapper/gradle-wrapper.properties')
