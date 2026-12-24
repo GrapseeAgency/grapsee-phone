@@ -34,6 +34,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.telecom.PhoneAccountHandle
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.provider.Settings
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.isSystemInDarkTheme
+
+internal fun localKeypadTone(key:String):Int?=when(key){
+            "0"->ToneGenerator.TONE_DTMF_0;"1"->ToneGenerator.TONE_DTMF_1;"2"->ToneGenerator.TONE_DTMF_2
+            "3"->ToneGenerator.TONE_DTMF_3;"4"->ToneGenerator.TONE_DTMF_4;"5"->ToneGenerator.TONE_DTMF_5
+            "6"->ToneGenerator.TONE_DTMF_6;"7"->ToneGenerator.TONE_DTMF_7;"8"->ToneGenerator.TONE_DTMF_8
+            "9"->ToneGenerator.TONE_DTMF_9;"*"->ToneGenerator.TONE_DTMF_S;"#"->ToneGenerator.TONE_DTMF_P
+            else->null
+}
 
 private data class Suggestion(val number:String,val title:String,val detail:String,val known:Boolean)
 
@@ -47,9 +63,36 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
     onDigit:(String)->Unit,onLongDigit:(String)->Unit,onDelete:()->Unit,onClear:()->Unit,
     onReview:()->Unit,onSave:()->Unit,onSuggestion:(String)->Unit,
     onCallingLines:()->Unit={},
+    interaction:PhoneInteractionState=PhoneInteractionState(),
     setup:@Composable ()->Unit
 ) {
     val p=phonePalette()
+    val context=LocalContext.current
+    val view=LocalView.current
+    val tone=remember(interaction.keypadTones){if(interaction.keypadTones)runCatching{ToneGenerator(AudioManager.STREAM_DTMF,35)}.getOrNull() else null}
+    DisposableEffect(tone){onDispose{runCatching{tone?.stopTone();tone?.release()}}}
+    fun tactile(){
+        val effect=when(interaction.haptic){
+            PhoneHaptic.OFF->null
+            PhoneHaptic.SOFT->HapticFeedbackConstants.KEYBOARD_TAP
+            PhoneHaptic.CRISP->if(Build.VERSION.SDK_INT>=30)HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        effect?.let{view.performHapticFeedback(it)}
+    }
+    fun feedbackForDigit(key:String){
+        tactile()
+        // Android's local standardized DTMF stream only: never send tone to a live call.
+        if(!interaction.keypadTones)return
+        val allowed=runCatching {
+            Settings.System.getInt(context.contentResolver,Settings.System.DTMF_TONE_WHEN_DIALING,0)==1 &&
+                context.getSystemService(AudioManager::class.java)?.ringerMode==AudioManager.RINGER_MODE_NORMAL
+        }.getOrDefault(false)
+        if(!allowed)return
+        val id=localKeypadTone(key)?:return
+        runCatching{tone?.startTone(id,90)}
+    }
+    val keypadInk=if(interaction.largeDialpad)if(isSystemInDarkTheme())Color.White else Color(0xFF10141D) else p.ink
+    val keyBorder=if(interaction.largeDialpad) p.muted else p.border
     val inspected=DialRules.inspect(number)
     val normalized=inspected.number
     var choosingLine by rememberSaveable { mutableStateOf(false) }
@@ -76,7 +119,7 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
     BoxWithConstraints(modifier.background(p.page)) {
         val compact=maxWidth<340.dp
         val scale=LocalDensity.current.fontScale
-        val keySize=minOf(62.dp * scale.coerceIn(1f,1.55f),(maxWidth-48.dp)/3)
+        val keySize=minOf((if(interaction.largeDialpad)76.dp else 62.dp) * scale.coerceIn(1f,1.55f),(maxWidth-48.dp)/3)
         val upperHeight=maxOf(132.dp,minOf(310.dp,maxHeight-382.dp))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Column(Modifier.fillMaxWidth().heightIn(min=upperHeight).padding(horizontal=15.dp),
@@ -139,9 +182,9 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceAround) {
                         row.forEach { key ->
                             val description=key
-                            val longAction:(()->Unit)?=if(key.all{it.isDigit()}) ({onLongDigit(key)}) else null
-                            Column(Modifier.size(keySize).clip(CircleShape).background(p.card).border(0.65.dp,p.border,CircleShape)
-                                .combinedClickable(enabled=number.length<80,role=Role.Button,onClick={onDigit(key)},
+                            val longAction:(()->Unit)?=if(key.all{it.isDigit()}) ({tactile();onLongDigit(key)}) else null
+                            Column(Modifier.size(keySize).clip(CircleShape).background(p.card).border(if(interaction.largeDialpad)1.4.dp else 0.65.dp,keyBorder,CircleShape)
+                                .combinedClickable(enabled=number.length<80,role=Role.Button,onClick={feedbackForDigit(key);onDigit(key)},
                                     onLongClickLabel=when(key) {"0"->"International prefix plus";"1"->"Voicemail";in "2".."9"->"Speed dial $key";else->null},
                                     onLongClick=longAction)
                                 .semantics {
@@ -149,28 +192,28 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
                                     if(key=="0") customActions=listOf(CustomAccessibilityAction("International prefix plus"){onLongDigit("0");true})
                                 },
                                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                                Text(key,color=p.ink,fontSize=25.sp,lineHeight=29.sp,fontWeight=FontWeight.Medium,modifier=Modifier.clearAndSetSemantics{})
+                                Text(key,color=keypadInk,fontSize=if(interaction.largeDialpad)30.sp else 25.sp,lineHeight=if(interaction.largeDialpad)34.sp else 29.sp,fontWeight=FontWeight.Medium,modifier=Modifier.clearAndSetSemantics{})
                                 if(key=="1") PhoneGlyph("voicemail",p.muted,Modifier.size(15.dp).clearAndSetSemantics{})
-                                else legends[key]?.let { Text(it,color=p.muted,fontSize=9.sp,lineHeight=12.sp,letterSpacing=0.sp,modifier=Modifier.clearAndSetSemantics{}) }
+                                else legends[key]?.let { Text(it,color=if(interaction.largeDialpad)keypadInk else p.muted,fontSize=if(interaction.largeDialpad)11.sp else 9.sp,lineHeight=if(interaction.largeDialpad)14.sp else 12.sp,letterSpacing=0.sp,modifier=Modifier.clearAndSetSemantics{}) }
                             }
                         }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top=2.dp),horizontalArrangement=Arrangement.SpaceAround,verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.size(40.dp).clip(CircleShape).border(0.65.dp,p.border,CircleShape)
-                        .clickable(enabled=canSave,role=Role.Button,onClick=onSave).semantics{contentDescription="Save number"},
+                        .clickable(enabled=canSave,role=Role.Button,onClick={tactile();onSave()}).semantics{contentDescription="Save number"},
                         contentAlignment=Alignment.Center){
                         PhoneGlyph("addperson",if(canSave) p.muted else p.border,Modifier.size(22.dp))
                     }
                     val green=Color(0xFF13AF83)
                     Box(Modifier.size(51.dp).shadow(if(canReview) 2.dp else 0.dp,CircleShape).clip(CircleShape)
                         .background(if(canReview) green else p.chip)
-                        .clickable(enabled=canReview,role=Role.Button,onClick=onReview)
+                        .clickable(enabled=canReview,role=Role.Button,onClick={tactile();onReview()})
                         .semantics{contentDescription=if(direct) "Review call" else "Continue to phone"},contentAlignment=Alignment.Center) {
                         PhoneGlyph("phone",if(canReview) Color.White else p.muted,Modifier.size(28.dp))
                     }
                     Box(Modifier.size(40.dp).clip(CircleShape).border(0.65.dp,p.border,CircleShape)
-                        .combinedClickable(enabled=number.isNotEmpty(),role=Role.Button,onClick=onDelete,onLongClickLabel="Clear number",onLongClick=onClear)
+                        .combinedClickable(enabled=number.isNotEmpty(),role=Role.Button,onClick={tactile();onDelete()},onLongClickLabel="Clear number",onLongClick=onClear)
                         .semantics{contentDescription="Delete last character";customActions=listOf(CustomAccessibilityAction("Clear number"){onClear();true})},
                         contentAlignment=Alignment.Center){
                         PhoneGlyph("delete",if(number.isNotEmpty()) p.muted else p.border,Modifier.size(21.dp))

@@ -72,6 +72,15 @@ voice = data('android/app/src/main/java/com/grapsee/phone/PhoneVoicemail.kt')
 assert 'it.callType==Calls.VOICEMAIL_TYPE' in voice and 'contentResolver.query' not in voice and 'VoicemailContract' not in voice
 for name in ('PhoneCallScreen.kt','PhoneVoicemail.kt','PhoneBlockStore.kt','PhoneSafety.kt','PhoneCallingLines.kt','PhoneRoutingStore.kt'):
     assert not any(marker in data('android/app/src/main/java/com/grapsee/phone/'+name) for marker in ('555-0104','12025550104','Example line','PhonePreviewActivity'))
+assert all(entry in android for entry in ('PhoneSettings(', 'PhoneRecordings(', 'PhoneForwardingSettings(', 'PhoneWifiCallingSettings(', 'PhoneQuickResponses(', 'PhoneAudioAccessibility(', 'PhoneSpamSettings(', 'PhoneInteractionStore(applicationContext)', 'LocalSpamWarnings(flagContext).shouldWarn('))
+quick=data('android/app/src/main/java/com/grapsee/phone/QuickReplyStore.kt')
+assert 'validQuickReply' in quick and 'SharedPreferences' in quick and 'call.reject(true,response)' in call_screen
+assert 'call.cannedTextResponses' in call_screen and 'CAPABILITY_RESPOND_VIA_TEXT' in call_screen
+network=data('android/app/src/main/java/com/grapsee/phone/PhoneNetworkSettings.kt')
+assert 'ACTION_WIRELESS_SETTINGS' in network and 'ACTION_WIFI_SETTINGS' in network and 'FLAG_SYSTEM' in network
+assert 'handleMmi(' not in network and 'sendUssdRequest(' not in network
+recordings=data('android/app/src/main/java/com/grapsee/phone/PhoneSettings.kt')
+assert 'MediaRecorder(' not in recordings and 'AudioRecord(' not in recordings
 assert 'FavoriteStore(applicationContext)' in android and 'PhoneRole.availableLines(this@MainActivity)' in android
 assert 'Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)' in android and 'SEND_SMS' not in android
 assert 'Calls.DURATION' in history and 'timestampMillis' in history

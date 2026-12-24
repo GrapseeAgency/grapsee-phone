@@ -213,7 +213,7 @@ data class DisplayCall(
     onKeypad:()->Unit,onContacts:()->Unit,onUseNumber:(String)->Unit,onSaveNumber:(String)->Unit,
     onFavorites:()->Unit={},onHistory:(String)->Unit={},favoriteNumbers:List<String> = lines.map{it.number},
     onRecentCalls:()->Unit={},onSearch:(String)->Unit={},
-    onVoicemail:()->Unit={},onCallingLines:()->Unit={},onBlocked:(String)->Unit={},onSafety:(String)->Unit={},returnToCall:(()->Unit)?=null,
+    onVoicemail:()->Unit={},onCallingLines:()->Unit={},onBlocked:(String)->Unit={},onSafety:(String)->Unit={},onSettings:()->Unit={},returnToCall:(()->Unit)?=null,
     readiness:DialerReadiness?=null, requestDefault:(()->Unit)?=null,
     requestRoleInfo:(()->Unit)?=null,requestRoleHelp:(()->Unit)?=null,
     requestCalling:(()->Unit)?=null, requestHistory:(()->Unit)?=null, stopHistory:(()->Unit)?=null,
@@ -382,6 +382,7 @@ data class DisplayCall(
                     when(panel) {
                         "menu" -> {
                             Text("Local-first phone tools")
+                            TextButton(onClick={panel="";onSettings()}) {Text("Phone Settings")}
                             TextButton(onClick={panel="";onContacts()}) {Text("Saved contacts")}
                             TextButton(onClick={panel="";onKeypad()}) {Text("Keypad")}
                             TextButton(onClick={panel="";onFavorites()}) {Text("Favorites & Speed Dial")}
@@ -395,6 +396,7 @@ data class DisplayCall(
                         }
                         "profile" -> {
                             Text("No account is required. Saved numbers are kept on this device.")
+                            TextButton(onClick={panel="";onSettings()}) {Text("Phone Settings")}
                             TextButton(onClick={panel="";onContacts()}) {Text("Local My Card")}
                             TextButton(onClick={panel="";onCallingLines()}) {Text("SIM & Calling Line")}
                             TextButton(onClick={panel="";onBlocked("")}) {Text("Blocked Numbers")}

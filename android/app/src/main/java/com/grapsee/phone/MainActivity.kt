@@ -270,7 +270,7 @@ class MainActivity : ComponentActivity() {
                     } else emptyList()
                     callLines=if(PhoneRole.isDefault(this@MainActivity)&&PhoneRole.canPlaceCall(this@MainActivity)) actual else emptyList()
                 }
-                PhoneHome(remember { LineStore(applicationContext) }, favoriteStore=remember{FavoriteStore(applicationContext)},contactStore=remember{ContactMetaStore(applicationContext)},routingStore=remember{PhoneRoutingStore(applicationContext)},readiness=state,
+                PhoneHome(remember { LineStore(applicationContext) }, favoriteStore=remember{FavoriteStore(applicationContext)},contactStore=remember{ContactMetaStore(applicationContext)},routingStore=remember{PhoneRoutingStore(applicationContext)},interactionStore=remember{PhoneInteractionStore(applicationContext)},readiness=state,
                     requestRole=::requestRole, requestRoleInfo=::openPhoneAppInfo, requestRoleHelp=::openRestrictedSettingsHelp, requestCalling=::requestCallPermission,
                     requestHistory=::requestHistoryPermission, stopHistory=::stopHistory, requestNotifications=::requestNotifications,
                     requestFullScreen=::requestFullScreen, nativeCalls=if(state.canReadHistory) calls else null, historyLoading=historyLoading,roleStatus=roleStatus,
@@ -298,7 +298,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 @Composable
-internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactStore:ContactMetaStore?=null,routingStore:PhoneRoutingStore?=null,
+internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactStore:ContactMetaStore?=null,routingStore:PhoneRoutingStore?=null,interactionStore:PhoneInteractionStore?=null,
     readiness: DialerReadiness? = null, requestRole: (() -> Unit)? = null,
     requestRoleInfo: (() -> Unit)? = null, requestRoleHelp: (() -> Unit)? = null,
     requestCalling: (() -> Unit)? = null, requestHistory: (() -> Unit)? = null, stopHistory: (() -> Unit)? = null,
@@ -333,9 +333,12 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     var routingReady by remember { mutableStateOf(routingStore==null) }
     var routingBusy by remember { mutableStateOf(false) }
     var toolsPage by rememberSaveable { mutableStateOf("") }
+    var toolsTrail by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var interaction by remember { mutableStateOf(PhoneInteractionState()) }
+    var interactionReady by remember { mutableStateOf(interactionStore==null) }
+    var interactionBusy by remember { mutableStateOf(false) }
     var voicemailDetail by rememberSaveable { mutableStateOf(false) }
     var safetyNumber by remember { mutableStateOf("") }
-    var blockReturn by rememberSaveable { mutableStateOf("") }
     var reviewedLine by rememberSaveable { mutableStateOf<PhoneAccountHandle?>(null) }
     var readable by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -351,8 +354,21 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         localWarning=false
         if(dialog=="dial" && DialRules.normalize(chosen)==chosen) {
             val reviewed=chosen
-            val listed=withContext(Dispatchers.IO){runCatching{reviewed in LocalSpamFlags(flagContext).read()}.getOrDefault(false)}
+            val listed=withContext(Dispatchers.IO){runCatching{LocalSpamWarnings(flagContext).shouldWarn(reviewed)}.getOrDefault(false)}
             if(dialog=="dial" && chosen==reviewed)localWarning=listed
+        }
+    }
+    LaunchedEffect(interactionStore){
+        val result=withContext(Dispatchers.IO){runCatching{interactionStore?.read()?:PhoneInteractionState()}}
+        result.onSuccess{interaction=it;interactionReady=true}.onFailure{warning="Local interaction preferences unavailable."}
+    }
+    fun changeInteraction(next:PhoneInteractionState){
+        if(!interactionReady||interactionBusy){warning="Interaction settings unavailable or saving.";return}
+        interactionBusy=true
+        scope.launch{
+            val ok=withContext(Dispatchers.IO){runCatching{interactionStore?.write(next)?:true}.getOrDefault(false)}
+            if(ok){interaction=next;warning=""}else warning="Could not save interaction settings."
+            interactionBusy=false
         }
     }
     val editorFocus = remember { FocusRequester() }
@@ -397,7 +413,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
             showingRecents=false
             showingSearch=false
             showingFavorites=false
-            toolsPage="";voicemailDetail=false;selectedLine=null;selectedLineExplicit=false
+            toolsPage="";toolsTrail=arrayListOf();voicemailDetail=false;selectedLine=null;selectedLineExplicit=false
             addingFavorite=false
             tab=2
             dialog=""
@@ -530,7 +546,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         showingFavorites=false
         showingRecents=false
         showingSearch=false
-        toolsPage="";voicemailDetail=false;blockReturn="";safetyNumber=""
+        toolsPage="";toolsTrail=arrayListOf();voicemailDetail=false;safetyNumber=""
         if(i!=2) addingFavorite=false
         tab=i
         warning=""
@@ -541,6 +557,16 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         goTo(0)
         toolsPage=page
         safetyNumber=initial
+    }
+    fun pushTool(page:String,initial:String=""){
+        if(toolsPage.isBlank()){openTool(page,initial);return}
+        toolsTrail=ArrayList(toolsTrail+toolsPage)
+        toolsPage=page;voicemailDetail=false;safetyNumber=initial;warning=""
+    }
+    fun closeTool(){
+        toolsPage=toolsTrail.lastOrNull().orEmpty()
+        toolsTrail=ArrayList(toolsTrail.dropLast(1))
+        voicemailDetail=false;safetyNumber="";warning=""
     }
     fun review(value:String=number,account:PhoneAccountHandle?=null,primary:String?=null) {
         val safe=DialRules.normalize(value)?:return
@@ -617,9 +643,26 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     val voicemail=voicemailLine?.voicemail?.takeIf{DialRules.normalize(it)==it}
     BackHandler(enabled=toolsPage.isNotEmpty() || detailNumber!=null || contactNumber!=null || showingSearch || showingRecents || showingFavorites) {
         when {
+            toolsPage=="settings"->PhoneSettings(readiness,availableLines,localProfile,
+                onOpen={pushTool(it)},onMyCard={goTo(1)},onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+            toolsPage=="recordings"->PhoneRecordings(onBack=::closeTool,onHistory=::openRecents,
+                modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+            toolsPage=="forwarding"->PhoneForwardingSettings(availableLines,::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
+            toolsPage=="wifi"->PhoneWifiCallingSettings(availableLines,::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
+            toolsPage=="quick"->PhoneQuickResponses(::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
+            toolsPage=="sounds"||toolsPage=="accessibility"->PhoneAudioAccessibility(accessibility=toolsPage=="accessibility",
+                state=interaction,onChange=::changeInteraction,onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding(),
+                warning=if(!interactionReady)"Local interaction settings unavailable." else warning)
+            toolsPage=="spam-settings"->PhoneSpamSettings(onBack=::closeTool,onOpenBlocked={pushTool("blocked")},
+                onOpenManualFlags={pushTool("safety")},history=nativeCalls,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+            toolsPage=="about"||toolsPage=="diagnostics"->PhoneAboutDiagnostics(diagnostics=toolsPage=="diagnostics",
+                readiness=readiness,lineCount=availableLines.size,onBack=::closeTool,onSettings={requestRoleInfo?.invoke()},
+                modifier=Modifier.fillMaxSize().padding(insets).imePadding(),setup={
+                    if(readiness!=null)PhoneSetupCard(readiness,roleStatus,requestRole,requestCalling,requestHistory,
+                        requestNotifications,requestFullScreen,requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp)
+                })
             toolsPage=="voicemail" && voicemailDetail->voicemailDetail=false
-            toolsPage=="blocked" && blockReturn=="safety"->{toolsPage="safety";safetyNumber="";blockReturn=""}
-            toolsPage.isNotBlank()->{toolsPage="";safetyNumber=""}
+            toolsPage.isNotBlank()->closeTool()
             detailNumber!=null->detailNumber=null
             contactNumber!=null->contactNumber=null
             showingSearch->showingSearch=false
@@ -635,17 +678,17 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         when {
             toolsPage=="voicemail"->PhoneVoicemail(
                 lines=availableLines,history=nativeCalls,saved=lines,ready=readiness?.isDefault==true && readiness.canCall,
-                detail=voicemailDetail,onDetail={voicemailDetail=it},onBack={toolsPage=""},
+                detail=voicemailDetail,onDetail={voicemailDetail=it},onBack=::closeTool,
                 onCarrier={line->line.voicemail?.let{review(it,line.handle)}},onCall={contactReview(it)},onMessage=::openMessage,
-                onContact={n->if(lines.any{it.number==n}){toolsPage="";openContact(n)}else saveNumber(n)},
-                onSettings={openTool("lines")},modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+                onContact={n->if(lines.any{it.number==n}){goTo(1);openContact(n)}else saveNumber(n)},
+                onSettings={pushTool("lines")},modifier=Modifier.fillMaxSize().padding(insets).imePadding())
             toolsPage=="lines"->PhoneCallingLines(availableLines,lines,contactMeta,routing,
                 readiness?.isDefault==true && readiness.canCall,onChange=::changeRouting,onSaveMeta=::saveContactMeta,
-                onBack={toolsPage=""},modifier=Modifier.fillMaxSize().padding(insets).imePadding(),
+                onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding(),
                 warning=if(!routingReady)"Calling line preferences unavailable." else warning)
-            toolsPage=="blocked"->PhoneBlockedNumbers(onBack={if(blockReturn=="safety"){toolsPage="safety";safetyNumber="";blockReturn=""}else toolsPage=""},
+            toolsPage=="blocked"->PhoneBlockedNumbers(onBack=::closeTool,
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),initialNumber=safetyNumber,saved=lines)
-            toolsPage=="safety"->PhoneCallerSafety(onBack={toolsPage=""},onOpenBlocked={n->blockReturn="safety";toolsPage="blocked";safetyNumber=n},
+            toolsPage=="safety"->PhoneCallerSafety(onBack=::closeTool,onOpenBlocked={n->pushTool("blocked",n)},
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),history=nativeCalls,initialReport=safetyNumber)
             detailNumber!=null && currentDetail!=null -> PhoneHistoryDetail(
                 entry=currentDetail,calls=nativeCalls,onBack={detailNumber=null},
@@ -688,7 +731,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                 onKeypad={goTo(2)},onContacts={goTo(1)},onUseNumber={contactReview(it)},onSaveNumber={saveNumber(it)},
                 onFavorites={showingFavorites=true},onHistory=::openHistory,onRecentCalls=::openRecents,
                 onSearch={openSearch(it)},onVoicemail={openTool("voicemail")},onCallingLines={openTool("lines")},
-                onBlocked={openTool("blocked",it)},onSafety={openTool("safety",it)},returnToCall=returnToCall
+                onBlocked={openTool("blocked",it)},onSafety={openTool("safety",it)},onSettings={openTool("settings")},returnToCall=returnToCall
             )
             tab==2 -> PhoneKeypad(
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),number=number,
@@ -717,7 +760,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                 },
                 onDelete={if(editorFocused) focusManager.clearFocus(force=true);number=number.dropLast(1);warning="";draftFeedback=if(number.isEmpty()) "Phone number cleared." else null},
                 onClear={number="";warning="";draftFeedback="Phone number cleared."},
-                onReview={review()},onSave={saveNumber()},onSuggestion={number=it;draftFeedback=null;warning=""},onCallingLines={openTool("lines")},
+                onReview={review()},onSave={saveNumber()},onSuggestion={number=it;draftFeedback=null;warning=""},onCallingLines={openTool("lines")},interaction=interaction,
                 setup={
                     if(returnToCall!=null) TextButton(onClick=returnToCall){Text("Return to call")}
                     if(readiness!=null) PhoneSetupCard(readiness,roleStatus,requestRole,requestCalling,

@@ -41,3 +41,36 @@ final class DialRulesTests: XCTestCase {
     }
     func testBounded() { let all=(1...50).map { SavedLine(number:String($0),name:"Line "+String($0)) }; XCTAssertNil(DialRules.saved(all,raw:"51",label:"Full")); XCTAssertNotNil(DialRules.saved(all,raw:"50",label:"Replace")); XCTAssertNil(DialRules.saved(all,raw:"1",label:" ")); XCTAssertNil(DialRules.saved(all,raw:"1",label:"bad\nlabel")) }
 }
+
+final class PhonePreferencesTests: XCTestCase {
+    func testLocalReplyEditsReorderDeleteAndRoundTrip() throws {
+        var preferences = PhonePreferences()
+        preferences.replies = []
+        XCTAssertTrue(preferences.saveReply(" First ", at: nil))
+        XCTAssertTrue(preferences.saveReply("Second", at: nil))
+        XCTAssertTrue(preferences.moveReply(at: 1, by: -1))
+        XCTAssertEqual(preferences.replies, ["Second", "First"])
+        XCTAssertTrue(preferences.saveReply("Updated", at: 1))
+        XCTAssertTrue(preferences.removeReply(at: 0))
+        preferences.haptics = .crisp
+        preferences.largeKeypad = true
+        preferences.callWarningsEnabled = false
+        XCTAssertEqual(try JSONDecoder().decode(PhonePreferences.self, from: JSONEncoder().encode(preferences)), preferences)
+        XCTAssertTrue(preferences.isValid)
+    }
+    func testInvalidLocalReplyInputsDoNotMutatePreferences() {
+        var preferences = PhonePreferences()
+        let original = preferences
+        XCTAssertFalse(preferences.saveReply(" ", at: nil))
+        XCTAssertFalse(preferences.saveReply("bad\u{0000}reply", at: 0))
+        XCTAssertFalse(preferences.saveReply(String(repeating: "a", count: 281), at: nil))
+        XCTAssertFalse(preferences.moveReply(at: 0, by: -1))
+        XCTAssertFalse(preferences.moveReply(at: 0, by: Int.max))
+        XCTAssertFalse(preferences.removeReply(at: -1))
+        XCTAssertEqual(preferences, original)
+        preferences.replies = Array(repeating: "Valid", count: PhonePreferences.maximumReplies)
+        XCTAssertFalse(preferences.saveReply("Extra", at: nil))
+        preferences.replies.append("Extra")
+        XCTAssertFalse(preferences.isValid)
+    }
+}

@@ -36,6 +36,21 @@ class PhoneHomeTest {
         ui.onNodeWithTag("phoneTab_2").performClick()
         ui.onNodeWithContentDescription("Continue to phone").assertIsNotEnabled()
     }
+    @Test fun settingsRoutesAndNestedBackAreReachableWithoutHandoff() {
+        ui.setContent { PhoneTheme { PhoneHome(Memory()) { error("No call expected") } } }
+        ui.onNodeWithContentDescription("Phone menu").performClick()
+        ui.onNodeWithText("Phone Settings").performScrollTo().performClick()
+        ui.onNodeWithText("Call Recording").performScrollTo().performClick()
+        ui.onNodeWithText("Call Recordings").assertExists()
+        ui.onNodeWithText("No recordings created in Grapsee").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Wi-Fi Calling").performScrollTo().performClick()
+        ui.onNodeWithText("Wi-Fi Calling").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Phone Settings").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phoneTab_0").assertExists()
+    }
     @Test fun confirmationIsRequiredAndCancellationKeepsDraft() {
         val opened = mutableListOf<String>()
         ui.setContent { MaterialTheme { PhoneHome(MemoryForTest) {

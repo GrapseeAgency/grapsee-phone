@@ -49,3 +49,5 @@ passed, skipped, and failed capture; the APK is uploaded before this optional st
 capability screenshots similarly use separate native simulator navigation. Neither the
 build nor these screenshots verifies real cellular calls, carrier mailbox data, or
 physical-device fidelity.
+
+The additional eight Settings pages use a measured reference design, actual local preference and safe supported settings actions. Optional visual evidence now captures fourteen Android and seventeen iPhone native empty/capability screens if the corresponding preinstalled simulator environment supports it; screenshot capture is separate from APK delivery and never simulates a native live call.

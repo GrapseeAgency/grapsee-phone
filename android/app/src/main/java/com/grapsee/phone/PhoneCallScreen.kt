@@ -1,6 +1,8 @@
 package com.grapsee.phone
 
 import android.content.Context
+import android.app.KeyguardManager
+import android.os.SystemClock
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.TelecomManager
@@ -11,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +33,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -150,16 +155,47 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
     var noteReady by remember(noteNumber,locked){mutableStateOf(false)}
     var saving by remember(noteNumber){mutableStateOf(false)}
     val notes=remember(context.applicationContext){CallNoteStore(context.applicationContext)}
-    val responses=if(!locked && call.details.can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT))
-        call.cannedTextResponses.orEmpty().filter{it.isNotBlank()}.distinct().take(6)else emptyList()
+    val replies=remember(context.applicationContext){QuickReplyStore(context.applicationContext)}
+    var replyState by remember{mutableStateOf(QuickReplyState(enabled=false))}
+    var holdToAnswer by remember{mutableStateOf(true)}
+    var localSpamWarning by remember(noteNumber,locked){mutableStateOf(false)}
+    DisposableEffect(replies) {
+        fun refresh(){replyState=runCatching{replies.read()}.getOrDefault(QuickReplyState(enabled=false))}
+        refresh()
+        val subscription=replies.observe{refresh()}
+        onDispose{subscription.close()}
+    }
+    LaunchedEffect(call,locked) {
+        holdToAnswer=withContext(Dispatchers.IO){runCatching{PhoneInteractionStore(context.applicationContext).read().holdToAnswer}.getOrDefault(true)}
+    }
+    LaunchedEffect(noteNumber,locked) {
+        localSpamWarning=false
+        if(!locked&&noteNumber!=null&&PhoneRole.isDefault(context)){
+            val flagged=withContext(Dispatchers.IO){runCatching{LocalSpamWarnings(context.applicationContext).shouldWarn(noteNumber)}.getOrDefault(false)}
+            if(PhoneRole.isDefault(context))localSpamWarning=flagged
+        }
+    }
+    val responses=if(!locked && incoming && call.details.can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT))
+        replyState.choices(call.cannedTextResponses.orEmpty()) else emptyList()
+    val swipeOpensReplies=replyState.effectiveSwipe()==QuickSwipeUp.OpenReplies && responses.isNotEmpty()
 
     fun perform(action:()->Unit) {
         if(!PhoneRole.isDefault(context)||!isPresent(call))return
         runCatching(action).onSuccess{failure=""}.onFailure{failure="That action was not accepted by Android Telecom."}
     }
     fun useResponse(response:String) {
-        if(!locked && call.state==Call.STATE_RINGING && call.details.can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT) &&
-            response in call.cannedTextResponses.orEmpty()) perform{call.reject(true,response)}
+        val current=runCatching{replies.read()}.getOrNull()?:return
+        val nowLocked=context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
+        if(!locked && !nowLocked && call.state==Call.STATE_RINGING && call.details.can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT) &&
+            response in current.choices(call.cannedTextResponses.orEmpty())) perform{call.reject(true,response)}
+    }
+    fun answerCall() { perform{if(call.state==Call.STATE_RINGING)call.answer(VideoProfile.STATE_AUDIO_ONLY)} }
+    fun requiresHoldNow():Boolean=runCatching{PhoneInteractionStore(context.applicationContext).read().holdToAnswer}.getOrDefault(true)
+    fun tapAnswer() { if(requiresHoldNow())panel="answer" else answerCall() }
+    fun swipeUpAction() {
+        val current=runCatching{replies.read()}.getOrNull()
+        if(current?.effectiveSwipe()==QuickSwipeUp.OpenReplies && responses.isNotEmpty()) panel="reply"
+        else tapAnswer()
     }
     fun openNote() {
         if(noteNumber==null||locked)return
@@ -238,6 +274,11 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
                 if(subtitle.isNotBlank()&&!active&&!holding){
                     Spacer(Modifier.height(5.dp))
                     Text(subtitle,fontSize=13.sp,lineHeight=17.sp,color=p.muted,textAlign=TextAlign.Center)
+                }
+                if(localSpamWarning && !locked) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Locally flagged number · Not verified spam",color=p.danger,fontSize=12.sp,lineHeight=15.sp,textAlign=TextAlign.Center,
+                        modifier=Modifier.border(0.7.dp,p.border,CircleShape).padding(horizontal=10.dp,vertical=5.dp))
                 }
                 if(incoming) {
                     Spacer(Modifier.height(24.dp))
@@ -333,16 +374,17 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
             if(incoming) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=15.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     EndOrAnswer("Decline",false,size=spec.endSize.dp){perform{if(call.state==Call.STATE_RINGING)call.reject(false,null)}}
-                    IncomingSwipeBar(Modifier.weight(1f).padding(horizontal=8.dp),onAccept={perform{if(call.state==Call.STATE_RINGING)call.answer(VideoProfile.STATE_AUDIO_ONLY)}},
-                        onDecline={perform{if(call.state==Call.STATE_RINGING)call.reject(false,null)}})
-                    EndOrAnswer("Accept",true,size=spec.endSize.dp){perform{if(call.state==Call.STATE_RINGING)call.answer(VideoProfile.STATE_AUDIO_ONLY)}}
+                    IncomingSwipeBar(Modifier.weight(1f).padding(horizontal=8.dp),onAccept=::swipeUpAction,
+                        onDecline={perform{if(call.state==Call.STATE_RINGING)call.reject(false,null)}},opensReplies=swipeOpensReplies,holdToAnswer=holdToAnswer)
+                    EndOrAnswer(if(holdToAnswer)"Hold to accept"else "Accept",true,size=spec.endSize.dp,
+                        holdForAnswer=holdToAnswer,onShortPress={panel="answer"},click={if(holdToAnswer)answerCall()else tapAnswer()})
                 }
                 Spacer(Modifier.height(29.dp))
                 CallPanel {
                     Column(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                         Box(Modifier.align(Alignment.CenterHorizontally).width(31.dp).height(4.dp).background(p.border,CircleShape))
                         Text("Quick response with message:",color=p.ink,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
-                        if(responses.isEmpty()) Text(if(locked)"Unlock to view approved carrier responses." else "Text response unavailable for this call.",color=p.muted,fontSize=12.sp)
+                        if(responses.isEmpty()) Text(if(!replyState.enabled)"Quick replies are disabled." else if(locked)"Unlock to view available responses." else "Text response unavailable for this call.",color=p.muted,fontSize=12.sp)
                         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                             responses.forEach{response->CallPill(null,response,true){useResponse(response)}}
                         }
@@ -380,12 +422,16 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
     }
 
     if(panel.isNotBlank()) PhoneSheet(onDismissRequest={if(!saving)panel=""},title={Text(when(panel){
-        "reply"->"Message reply";"reminder"->"Remind me";"audio"->"Audio output";"keypad"->"Touch tones"
+        "answer"->"Answer call";"reply"->"Message reply";"reminder"->"Remind me";"audio"->"Audio output";"keypad"->"Touch tones"
         "note"->"Call note";"split"->"Split call";else->"Manage conference"
     })},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             when(panel) {
-                "reply"->responses.forEach{response->OutlinedButton(onClick={useResponse(response);panel=""},modifier=Modifier.fillMaxWidth()){Text(response)}}
+                "answer"->Text("Hold to answer is enabled. Confirm that you want to answer this incoming call.")
+                "reply"->{
+                    if(responses.isEmpty())Text("No quick replies available for this call.")
+                    else responses.forEach{response->OutlinedButton(onClick={useResponse(response);panel=""},modifier=Modifier.fillMaxWidth()){Text(response)}}
+                }
                 "reminder"->Text("Call reminders are not available. No reminder was scheduled.")
                 "audio"->{
                     if(audio==null||service==null)Text("No audio output reported by Android.")
@@ -417,8 +463,9 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
                 }
             }
         },enabled=noteReady&&!saving&&!locked){Text("Save")}
+        else if(panel=="answer")TextButton(onClick={panel="";answerCall()},enabled=call.state==Call.STATE_RINGING){Text("Answer")}
         else TextButton(onClick={panel=""}){Text("Close")}
-    },dismissButton={if(panel=="note")TextButton(onClick={panel=""},enabled=!saving){Text("Cancel")}})
+    },dismissButton={if(panel=="note"||panel=="answer")TextButton(onClick={panel=""},enabled=!saving){Text("Cancel")}})
 }
 
 private fun callStateLabel(state:Int)=when(state) {
@@ -560,11 +607,25 @@ private fun callStateLabel(state:Int)=when(state) {
     }
 }
 
-@Composable private fun EndOrAnswer(label:String,accept:Boolean,enabled:Boolean=true,size:Dp=58.dp,click:()->Unit) {
+@Composable private fun EndOrAnswer(label:String,accept:Boolean,enabled:Boolean=true,size:Dp=58.dp,
+    holdForAnswer:Boolean=false,onShortPress:()->Unit={},click:()->Unit) {
+    val heldAction by rememberUpdatedState(click)
+    val shortAction by rememberUpdatedState(onShortPress)
+    val touch=if(holdForAnswer&&enabled)Modifier.pointerInput(Unit){
+        detectTapGestures(onPress={
+            val started=SystemClock.elapsedRealtime()
+            if(tryAwaitRelease()){
+                if(SystemClock.elapsedRealtime()-started>=1000L)heldAction() else shortAction()
+            }
+        })
+    }.semantics {
+        role=Role.Button
+        onClick(label="Open explicit answer confirmation"){shortAction();true}
+    } else Modifier.clickable(enabled=enabled,role=Role.Button,onClick=click)
     val p=phonePalette();val tone=if(accept)Color(0xFF14AD7D) else Color(0xFFE52331)
     Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(size).shadow(7.dp,CircleShape).clip(CircleShape).background(if(enabled)tone else p.muted)
-            .clickable(enabled=enabled,role=Role.Button,onClick=click).semantics{contentDescription=label},contentAlignment=Alignment.Center) {
+             .then(touch).semantics{contentDescription=label},contentAlignment=Alignment.Center) {
             if(accept)PhoneGlyph("phone",Color.White,Modifier.size(30.dp))
             else Canvas(Modifier.size(31.dp)) {
                 val w=this.size.width;val h=this.size.height
@@ -605,7 +666,7 @@ private fun callStateLabel(state:Int)=when(state) {
 }
 
 /** The gesture is deliberately thresholded and the adjacent buttons are accessibility alternatives. */
-@Composable private fun IncomingSwipeBar(modifier:Modifier,onAccept:()->Unit,onDecline:()->Unit) {
+@Composable private fun IncomingSwipeBar(modifier:Modifier,onAccept:()->Unit,onDecline:()->Unit,opensReplies:Boolean=false,holdToAnswer:Boolean=false) {
     val p=phonePalette()
     val accept by rememberUpdatedState(onAccept)
     val decline by rememberUpdatedState(onDecline)
@@ -617,10 +678,10 @@ private fun callStateLabel(state:Int)=when(state) {
                 if(dy < -threshold) accept() else if(dy > threshold)decline()
                 dy=0f
             }){change,dragAmount->change.consume();dy+=dragAmount}
-        }.semantics{contentDescription="Swipe up to accept, swipe down to decline; or use the buttons"},contentAlignment=Alignment.Center) {
+        }.semantics{contentDescription="Swipe up to ${if(opensReplies)"open quick replies" else if(holdToAnswer)"confirm answer"else "accept"}, swipe down to decline; or use the buttons"},contentAlignment=Alignment.Center) {
             Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(p.chip).border(0.6.dp,p.border,CircleShape))
             Box(Modifier.size(21.dp).shadow(1.dp,CircleShape).background(p.card,CircleShape).border(2.dp,p.border,CircleShape))
         }
-        Text("Swipe up to accept · Swipe down to decline",color=p.muted,fontSize=9.sp,lineHeight=12.sp,textAlign=TextAlign.Center)
+        Text("Swipe up to ${if(opensReplies)"open replies" else if(holdToAnswer)"confirm answer"else "accept"} · Swipe down to decline",color=p.muted,fontSize=9.sp,lineHeight=12.sp,textAlign=TextAlign.Center)
     }
 }

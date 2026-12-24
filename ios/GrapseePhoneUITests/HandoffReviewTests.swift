@@ -136,4 +136,26 @@ final class VisualReferenceTests: XCTestCase {
         }
         assertNoHandoff()
     }
+    func testCaptureEightPhoneSettingsPages() {
+        app.buttons["Home"].tap()
+        tapButton("Phone menu")
+        tapButton("Phone Settings")
+        capture("Phone Settings", "10-Phone-Settings")
+        let pages: [(String, String, String)] = [
+            ("Call Recordings", "Call Recordings", "11-Call-Recordings"),
+            ("Call Forwarding & Waiting", "Call Forwarding & Waiting", "12-Call-Forwarding-Waiting"),
+            ("Quick Responses", "Quick Responses", "13-Quick-Responses"),
+            ("Sounds & Vibration", "Sounds & Vibration", "14-Sounds-Vibration"),
+            ("Accessibility", "Accessibility", "15-Accessibility"),
+            ("Wi-Fi Calling", "Wi-Fi Calling", "16-WiFi-Calling"),
+            ("Caller ID & Spam Protection", "Caller ID & Spam", "17-Caller-ID-Spam-Settings")
+        ]
+        for (button, title, filename) in pages {
+            tapButton(button)
+            capture(title, filename)
+            app.buttons["Back"].tap()
+        }
+        assertNoHandoff()
+    }
+
 }

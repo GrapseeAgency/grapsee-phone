@@ -35,6 +35,15 @@ struct PhoneHome: View {
     @State private var contactMenu = false
     @State private var toolPath: [PhoneToolPage] = []
     @State private var toolInfoPage: PhoneToolPage?
+    @State private var preferences = PhonePreferences()
+    @State private var settingsSearch = ""
+    @State private var settingsSearchVisible = false
+    @State private var settingsInfo: String?
+    @State private var replyEditor = false
+    @State private var replyIndex: Int?
+    @State private var replyDraft = ""
+    @State private var replyCopied = false
+    @State private var recordingFilter = "All"
     @ScaledMetric(relativeTo: .headline) private var toolHeaderSize: CGFloat = 17
     @ScaledMetric(relativeTo: .body) private var toolBodySize: CGFloat = 13
     @ScaledMetric(relativeTo: .caption) private var toolCaptionSize: CGFloat = 11
@@ -56,6 +65,7 @@ struct PhoneHome: View {
         var profile: String
         var warnings: [String:String]? = nil
         var mailbox: String? = nil
+        var preferences: PhonePreferences? = nil
     }
     private struct BirthdayDraft: Identifiable {
         let id = UUID()
@@ -127,6 +137,7 @@ struct PhoneHome: View {
                     openRecent: { tab = 4 },
                     openTools: { toolPath = [.tools] },
                     openMailbox: { toolPath = [.voicemail] },
+                    openSettings: { toolPath = [.settings] },
                     openSearch: { openPhoneSearch(from: 2) },
                     openDetail: { selectedDetail = $0; detailHistory = false },
                     useNumber: { n in number = n; draftFeedback = nil; tab = 0 })
@@ -170,6 +181,10 @@ struct PhoneHome: View {
                         guard mailbox.isEmpty || DialRules.normalized(mailbox) == mailbox else { throw LineStore.Fault.malformed }
                         mailboxNumber = mailbox
                     }
+                    if let stored = details.preferences {
+                        guard stored.isValid else { throw LineStore.Fault.malformed }
+                        preferences = stored
+                    }
                     let numbers = Set(lines.map(\.number))
                     contactData = encode(contactMeta.filter { numbers.contains($0.key) })
                 }
@@ -187,7 +202,7 @@ struct PhoneHome: View {
             }
             Button("Cancel", role: .cancel) { messageRecipient = nil }
         } message: { _ in Text("The system composer opens. Nothing is sent automatically.") }
-        .accessibilityHidden(addingFavorite || assigning != nil || editingNote || contactEditing || myCardEditing || contactMenu || recentMenu || warningEditor || mailboxEditor || toolInfoPage != nil)
+        .accessibilityHidden(addingFavorite || assigning != nil || editingNote || contactEditing || myCardEditing || contactMenu || recentMenu || warningEditor || mailboxEditor || toolInfoPage != nil || replyEditor || settingsInfo != nil)
         .overlay {
             if addingFavorite { selectionSheet }
             else if let key = assigning { assignmentSheet(key) }
@@ -199,6 +214,8 @@ struct PhoneHome: View {
             else if warningEditor { numberWarningSheet }
             else if mailboxEditor { mailboxNumberSheet }
             else if let info = toolInfoPage { toolInfoSheet(info) }
+            else if replyEditor { replyEditSheet }
+            else if let info = settingsInfo { settingsInformationSheet(info) }
         }
         .confirmationDialog("Open email composer?", isPresented: Binding(get: { emailRecipient != nil }, set: { if !$0 { emailRecipient = nil } }), titleVisibility: .visible, presenting: emailRecipient) { recipient in
             Button("Open Mail") {
@@ -219,7 +236,7 @@ struct PhoneHome: View {
                 reportDraftFeedback("Handoff canceled. Your number is still on the keypad.")
             }
         } message: {
-            Text(localWarnings[chosen].map { "Your local warning: " + $0 + ". This number is not blocked by the system. Grapsee Phone does not place calls; your device handles the next step." }
+            Text((preferences.callWarningsEnabled ? localWarnings[chosen] : nil).map { "Your local warning: " + $0 + ". This number is not blocked by the system. Grapsee Phone does not place calls; your device handles the next step." }
                 ?? "Grapsee Phone does not place calls. Your device handles the next step.")
         }
         .alert("Remove saved number?",isPresented:$confirmRemove) {
@@ -309,7 +326,15 @@ struct PhoneHome: View {
         label = lines.first(where: { $0.number == n })?.name ?? ""
         editing = true
     }
+    private func keypadFeedback() {
+        switch preferences.haptics {
+        case .off: return
+        case .soft: UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        case .crisp: UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+        }
+    }
     private func append(_ key: String) {
+        keypadFeedback()
         editingNumber = false
         draftFeedback = nil
         if key == "*" || key == "#" {
@@ -368,10 +393,10 @@ struct PhoneHome: View {
                         HStack(spacing: 0) {
                             ForEach(row, id: \.self) { key in
                                 VStack(spacing: 0) {
-                                        Text(key).font(.system(.title, design: .default).weight(.regular))
+                                        Text(key).font((preferences.largeKeypad ? Font.largeTitle : Font.title).weight(.regular))
                                         if key == "1" { Image(systemName: "recordingtape").font(.caption2) }
                                         else if let letters = legends[key] { Text(letters).font(.caption2).tracking(1.5).foregroundStyle(palette.muted) }
-                                    }.frame(width: min(digitDiameter, 90), height: min(digitDiameter, 90))
+                                    }.frame(width: min(digitDiameter + (preferences.largeKeypad ? 14 : 0), 90), height: min(digitDiameter + (preferences.largeKeypad ? 14 : 0), 90))
                                         .background(palette.surface, in: Circle())
                                         .overlay { Circle().strokeBorder(palette.border, lineWidth: 0.65) }
                                         .shadow(color: palette.shadow, radius: 2, x: 0, y: 1)
@@ -529,7 +554,7 @@ struct PhoneHome: View {
         }.background(palette.background)
     }
     private func storeDetails(contacts: String, profile: String) throws {
-        let data = try JSONEncoder().encode(LocalDetails(contacts: contacts, profile: profile, warnings: localWarnings, mailbox: mailboxNumber))
+        let data = try JSONEncoder().encode(LocalDetails(contacts: contacts, profile: profile, warnings: localWarnings, mailbox: mailboxNumber, preferences: preferences))
         try LineStore.writeLocalDetails(data)
         contactData = contacts
         myCardData = profile
@@ -1013,12 +1038,20 @@ struct PhoneHome: View {
         case sim = "SIM & Calling Line"
         case blocked = "Blocked Numbers"
         case spam = "Caller ID & Spam"
+        case settings = "Phone Settings"
+        case recordings = "Call Recordings"
+        case forwarding = "Call Forwarding & Waiting"
+        case quickResponses = "Quick Responses"
+        case sounds = "Sounds & Vibration"
+        case accessibility = "Accessibility"
+        case wifiCalling = "Wi-Fi Calling"
     }
     private func popTool() {
         if !toolPath.isEmpty { toolPath.removeLast() }
     }
     private func openTool(_ page: PhoneToolPage) {
         if page == .blocked || page == .spam { warningQuery = "" }
+        if page == .quickResponses { replyCopied = false }
         toolPath.append(page)
     }
     // Reference face 672×1456 normalized to a 390pt iPhone: margin 14.5,
@@ -1031,7 +1064,15 @@ struct PhoneHome: View {
             }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("Back")
             Text(page.rawValue).font(.system(size: toolHeaderSize, weight: .semibold)).foregroundStyle(palette.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if page == .blocked {
+            if page == .settings {
+                Button { settingsSearchVisible.toggle(); if !settingsSearchVisible { settingsSearch = "" } } label: {
+                    Image(systemName: "magnifyingglass").font(.system(size: 21)).frame(width: 44, height: 44)
+                }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("Search settings")
+            } else if page == .quickResponses {
+                Button { beginReplyEdit(nil) } label: {
+                    Image(systemName: "plus").font(.system(size: 21)).frame(width: 44, height: 44)
+                }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("Add custom response")
+            } else if page == .blocked {
                 Button { beginWarning() } label: { Image(systemName: "plus").font(.system(size: 21)).frame(width: 44, height: 44) }
                     .buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("Add local warning")
             } else if page == .sim || page == .spam {
@@ -1041,8 +1082,9 @@ struct PhoneHome: View {
                 }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("Availability information")
             }
             if page != .tools {
-                Button { toolInfoPage = page } label: {
-                    Image(systemName: "ellipsis").rotationEffect(.degrees(90))
+                Button { if page == .settings { settingsInfo = "About Grapsee Phone" } else { toolInfoPage = page } } label: {
+                    Image(systemName: page == .settings ? "questionmark.circle" : "ellipsis")
+                        .rotationEffect(.degrees(page == .settings ? 0 : 90))
                         .font(.system(size: 19, weight: .semibold)).frame(width: 32, height: 44)
                 }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("More information")
             }
@@ -1187,7 +1229,8 @@ struct PhoneHome: View {
                 toolCard {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Quick responses").font(.system(size: toolBodySize, weight: .semibold)).foregroundStyle(palette.ink)
-                        Text("Set or use the response options in the system Phone app.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                        Text("System Phone controls incoming call replies. Copy a local template to use manually.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                        toolPill("Quick Responses", "message") { openTool(.quickResponses) }
                     }.padding(14)
                 }
             } else if page == .outgoing {
@@ -1371,7 +1414,7 @@ struct PhoneHome: View {
     private func writeCallingTools(warnings: [String:String], mailbox: String) {
         guard canSave else { return }
         do {
-            let data = try JSONEncoder().encode(LocalDetails(contacts: contactData, profile: myCardData, warnings: warnings, mailbox: mailbox))
+            let data = try JSONEncoder().encode(LocalDetails(contacts: contactData, profile: myCardData, warnings: warnings, mailbox: mailbox, preferences: preferences))
             try LineStore.writeLocalDetails(data)
             localWarnings = warnings
             mailboxNumber = mailbox
@@ -1436,25 +1479,36 @@ struct PhoneHome: View {
         }
     }
     private var spamPage: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            statusCard("System spam protection status unknown", "No caller-identification service, database or system call-screening entitlement is configured in this app.", icon: "checkmark.shield")
-            toolCaption("CALLER IDENTIFICATION")
-            VStack(spacing: 0) {
-                unavailableRow("See Caller & Spam ID", description: "The system Phone app controls identification")
-                rowDivider(); unavailableRow("Verified business badges", description: "No verified directory configured")
-                rowDivider(); unavailableRow("Grapsee Directory Match", description: "Not connected")
-            }.background(toolSurface, in: RoundedRectangle(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(toolBorder, lineWidth: 0.65) }.shadow(color: palette.shadow, radius: 2, x: 0, y: 1)
-            toolCaption("SPAM FILTERING ACTIONS")
-            VStack(spacing: 0) {
-                unavailableRow("Flag suspected incoming spam", description: "No incoming call metadata access")
-                rowDivider(); unavailableRow("Silently decline suspected spam", description: "Managed by iPhone and carrier")
-                rowDivider(); unavailableRow("Filter spam messages", description: "No SMS data access or filtering entitlement")
-            }.background(toolSurface, in: RoundedRectangle(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(toolBorder, lineWidth: 0.65) }.shadow(color: palette.shadow, radius: 2, x: 0, y: 1)
+        VStack(alignment: .leading, spacing: 16) {
+            statusCard("System spam protection status unknown", "No caller-identification service, database or system call-screening entitlement is configured.", icon: "checkmark.shield")
+            toolCaption("PROTECTION & IDENTIFICATION")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Caller ID & Spam Protection", description: "The system Phone app controls caller identification.")
+                    rowDivider(); unavailableRow("Filter Suspected Spam Calls", description: "No incoming-call metadata or filtering access.")
+                    rowDivider(); unavailableRow("Verified Business Calls", description: "No verified Grapsee directory is connected.")
+                }
+            }
+            toolCaption("BLOCKING RULES")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Block Private & Hidden Numbers", description: "System Phone and carrier controls.")
+                    rowDivider(); unavailableRow("Block International Robocalls", description: "No incoming-call screening entitlement.")
+                    rowDivider(); unavailableRow("Auto-Send Spam to Voicemail", description: "System and carrier voicemail routing.")
+                }
+            }
+            toolCaption("LOCAL DATABASE & PRIVACY")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Offline Spam List", description: "No verified database is installed; no update service.", icon: "externaldrive")
+                    rowDivider(); unavailableRow("Scan Recent Call Log", description: "System Phone call logs are unavailable.", icon: "magnifyingglass")
+                    rowDivider(); localToggle("Show Local Call Warnings", detail: "Show your own number labels at outgoing call review only.", key: \.callWarningsEnabled)
+                }
+            }
             toolCaption("YOUR LOCAL WARNINGS")
             warningRows()
             toolPill("Add a personal number warning", "exclamationmark.triangle") { beginWarning() }
-            Text("Warnings are manually entered and stored on this device. They appear at call review, are not verified reports, and are not sent to any service.")
-                .font(.footnote).foregroundStyle(palette.muted)
+            callGuideFooter("Your personal warning list is local and not a verified spam database. No contact, call log or message data is uploaded.")
         }
     }
     private func phoneToolPage(_ tool: PhoneToolPage) -> some View {
@@ -1473,6 +1527,7 @@ struct PhoneHome: View {
                         sheetOption("SIM & Calling Line", detail: "System-controlled calling line", icon: "simcard") { openTool(.sim) }
                         sheetOption("Blocked Numbers", detail: "System blocking and local call warnings", icon: "nosign") { openTool(.blocked) }
                         sheetOption("Caller ID & Spam", detail: "Supported privacy and identification controls", icon: "checkmark.shield") { openTool(.spam) }
+                        sheetOption("Phone Settings", detail: "Local app preferences and system capabilities", icon: "gearshape") { openTool(.settings) }
                     }.padding(9).card(palette)
                 case .incoming, .outgoing, .active, .conference: callStatePage(tool, height: geometry.size.height)
                 case .voicemail: voiceMailboxPage
@@ -1480,6 +1535,13 @@ struct PhoneHome: View {
                 case .sim: simPage
                 case .blocked: blockedPage
                 case .spam: spamPage
+                case .settings: phoneSettingsPage
+                case .recordings: recordingsPage
+                case .forwarding: forwardingPage
+                case .quickResponses: quickResponsesPage
+                case .sounds: soundsPage
+                case .accessibility: accessibilityPage
+                case .wifiCalling: wifiCallingPage
                     }
                 }.padding(.horizontal, 15).padding(.vertical, 8)
             }.id(tool)
@@ -1488,6 +1550,387 @@ struct PhoneHome: View {
                 LinearGradient(colors: [toolBackground, toolCreamEnd], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             } else {
                 toolBackground.ignoresSafeArea()
+            }
+        }
+    }
+    private func savePreferences(_ next: PhonePreferences) -> Bool {
+        guard canSave, next.isValid else { return false }
+        do {
+            let data = try JSONEncoder().encode(LocalDetails(contacts: contactData, profile: myCardData, warnings: localWarnings, mailbox: mailboxNumber, preferences: next))
+            try LineStore.writeLocalDetails(data)
+            preferences = next
+            return true
+        } catch { notice = "Could not save your settings. The previous settings are unchanged."; return false }
+    }
+    private func preferenceBinding(_ key: WritableKeyPath<PhonePreferences, Bool>) -> Binding<Bool> {
+        Binding(get: { preferences[keyPath: key] }, set: { value in
+            var next = preferences; next[keyPath: key] = value; if savePreferences(next), !next.quickRepliesEnabled { replyCopied = false }
+        })
+    }
+    private func localToggle(_ title: String, detail: String, key: WritableKeyPath<PhonePreferences, Bool>) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: toolBodySize, weight: .medium)).foregroundStyle(palette.ink)
+                Text(detail).font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+            }
+            Spacer(minLength: 4)
+            Toggle(title, isOn: preferenceBinding(key)).labelsHidden().tint(palette.blue).fixedSize()
+                .accessibilityLabel(title).disabled(!canSave)
+        }.padding(.horizontal, 14).padding(.vertical, 11).frame(minHeight: 49)
+    }
+    private func settingsRow(_ title: String, _ detail: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 13) {
+                Image(systemName: icon).font(.system(size: 20, weight: .regular)).foregroundStyle(palette.muted)
+                    .frame(width: 23)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: toolBodySize + 1, weight: .medium)).foregroundStyle(palette.ink)
+                    Text(detail).font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                }
+                Spacer(minLength: 3)
+                Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(palette.muted.opacity(0.7))
+            }.padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 45)
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+    private struct SettingsEntry {
+        let title: String
+        let detail: String
+        let icon: String
+        let page: PhoneToolPage?
+    }
+    private func settingsGroup(_ name: String, rows: [SettingsEntry]) -> some View {
+        let shown = rows.filter { settingsSearch.isEmpty || $0.title.localizedCaseInsensitiveContains(settingsSearch) || $0.detail.localizedCaseInsensitiveContains(settingsSearch) }
+        return Group {
+            if !shown.isEmpty {
+                toolCaption(name)
+                toolCard {
+                    VStack(spacing: 0) {
+                        ForEach(shown.indices, id: \.self) { i in
+                            let row = shown[i]
+                            settingsRow(row.title, row.detail, icon: row.icon) {
+                                if let page = row.page { openTool(page) } else { settingsInfo = row.title }
+                            }
+                            if i != shown.count - 1 { rowDivider() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    private var appVersion: String {
+        let marketing = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
+        return "Version " + marketing + " • Build " + build
+    }
+    private var phoneSettingsPage: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            if settingsSearchVisible {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(palette.muted)
+                    TextField("Search settings...", text: $settingsSearch).font(.body).foregroundStyle(palette.ink)
+                    if !settingsSearch.isEmpty { Button { settingsSearch = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(palette.muted) }.buttonStyle(.plain).accessibilityLabel("Clear search") }
+                }.padding(12).background(palette.inset, in: RoundedRectangle(cornerRadius: 9))
+            }
+            toolCard {
+                settingsRow(myCard.name.isEmpty ? "Phone profile • Local only" : myCard.name, "My Card • No account sync or detected SIM information", icon: "person.crop.circle") { beginMyCard() }
+            }
+            settingsGroup("CALLING & NETWORK", rows: [
+                SettingsEntry(title: "SIM & Calling Line", detail: "System calling line and routing availability", icon: "simcard", page: .sim),
+                SettingsEntry(title: "Call Forwarding & Waiting", detail: "Carrier and iPhone settings", icon: "phone.arrow.up.right", page: .forwarding),
+                SettingsEntry(title: "Voicemail & Transcripts", detail: "Carrier voicemail availability", icon: "recordingtape", page: .voicemail),
+                SettingsEntry(title: "Wi-Fi Calling", detail: "System and carrier-controlled", icon: "wifi", page: .wifiCalling)
+            ])
+            settingsGroup("SECURITY & SPAM", rows: [
+                SettingsEntry(title: "Caller ID & Spam Protection", detail: "System limitations and local warnings", icon: "shield", page: .spam),
+                SettingsEntry(title: "Blocked Numbers", detail: "\(localWarnings.count) local warnings • Device blocking separate", icon: "nosign", page: .blocked),
+                SettingsEntry(title: "Call Recordings", detail: "System recording availability", icon: "mic", page: .recordings)
+            ])
+            settingsGroup("SOUNDS & INTERFACE", rows: [
+                SettingsEntry(title: "Sounds & Vibration", detail: "Local keypad haptics and system audio", icon: "bell", page: .sounds),
+                SettingsEntry(title: "Accessibility", detail: "Large keypad controls and system options", icon: "figure.stand", page: .accessibility),
+                SettingsEntry(title: "Quick Responses", detail: "Edit and copy local reply templates", icon: "message", page: .quickResponses)
+            ])
+            settingsGroup("ABOUT", rows: [
+                SettingsEntry(title: "About Grapsee Phone", detail: appVersion, icon: "info.circle", page: nil),
+                SettingsEntry(title: "Advanced / Diagnostics", detail: "Local app status; no network logs", icon: "gearshape", page: nil)
+            ])
+            Text("Grapsee Phone • Local-first call preparation").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted).frame(maxWidth: .infinity)
+        }
+    }
+    private var recordingsPage: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Text("Carrier call recordings unavailable").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Auto-Record Calls", description: "This app cannot record cellular calls.", icon: "mic.slash")
+                    rowDivider(); unavailableRow("Record All Contacts", description: "No system recording controls or access.")
+                    rowDivider(); unavailableRow("Audio Storage", description: "No call audio is stored by this app.")
+                }
+            }
+            chipStrip(["All", "Favorites", "Unsaved", "Transcribed", "Star / Flagged"], selected: recordingFilter) { recordingFilter = $0 }
+            toolCaption(recordingFilter == "All" ? "RECENT RECORDINGS" : recordingFilter.uppercased())
+            toolCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "waveform.slash").font(.system(size: 22)).frame(width: 37, height: 37)
+                            .foregroundStyle(palette.muted).background(palette.inset, in: Circle())
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("No accessible recordings").font(.system(size: toolBodySize + 1, weight: .medium)).foregroundStyle(palette.ink)
+                            Text("No carrier recordings or transcripts are imported.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                        }
+                    }
+                    rowDivider()
+                    Text("For supported recording features, use the iPhone Phone app. Follow relevant local law and obtain any required consent.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                }.padding(14)
+            }
+            callGuideFooter("No audio access or recording permission is requested by Grapsee Phone.")
+        }
+    }
+    private var forwardingPage: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            toolCard {
+                HStack {
+                    Image(systemName: "simcard").font(.system(size: 19)).foregroundStyle(palette.muted)
+                    Text("Calling line: System controlled").font(.system(size: toolBodySize, weight: .medium)).foregroundStyle(palette.ink)
+                    Spacer()
+                    toolPill("Line info", "info.circle") { openTool(.sim) }
+                }.padding(12)
+            }
+            toolCaption("CALL WAITING")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Call Waiting", description: "Use iPhone Settings > Apps > Phone > Call Waiting, when supported.")
+                    rowDivider(); unavailableRow("Play Call Waiting Tone", description: "System or carrier audio, not app controlled.")
+                }
+            }
+            toolCaption("CALL FORWARDING")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Always Forward", description: "Manage in system Phone settings where available.", icon: "arrow.turn.up.right")
+                    rowDivider(); unavailableRow("Forward When Busy", description: "Carrier-controlled conditional forwarding.", icon: "arrow.turn.up.right")
+                    rowDivider(); unavailableRow("Forward When Unanswered", description: "Contact your carrier for supported routing.", icon: "arrow.turn.up.right")
+                    rowDivider(); unavailableRow("Forward When Unreachable", description: "Carrier and cellular service decide routing.", icon: "arrow.turn.up.right")
+                }
+            }
+            toolCaption("VOICEMAIL ROUTING")
+            toolCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    settingsRow("Carrier access number", mailboxNumber.isEmpty ? "Not configured • local callback only" : mailboxNumber + " • local callback only", icon: "recordingtape") { openTool(.voicemail) }
+                    rowDivider()
+                    unavailableRow("Ringtone Duration Before Forwarding", description: "No carrier routing configuration is accessible.")
+                }
+            }
+            toolCaption("CARRIER STATUS")
+            statusCard("Carrier status unknown", "No forwarding or waiting settings have been queried or changed.", icon: "info.circle")
+            callGuideFooter("Actual forwarding is set in Phone settings or by your carrier. Charges may apply.")
+        }
+    }
+    private func beginReplyEdit(_ index: Int?) {
+        guard canSave else { notice = "Local storage is unavailable."; return }
+        replyIndex = index
+        replyDraft = index.flatMap { preferences.replies.indices.contains($0) ? preferences.replies[$0] : nil } ?? ""
+        replyEditor = true
+    }
+    private func moveReply(_ index: Int, _ delta: Int) {
+        var next = preferences
+        if next.moveReply(at: index, by: delta) { _ = savePreferences(next) }
+    }
+    private func copyReply(_ index: Int) {
+        guard canSave, preferences.quickRepliesEnabled, preferences.replies.indices.contains(index) else { return }
+        UIPasteboard.general.setItems([["public.utf8-plain-text": preferences.replies[index]]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+        replyCopied = true
+    }
+    private var quickResponsesPage: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            toolCard {
+                VStack(spacing: 0) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "message.badge.waveform").font(.system(size: 22)).foregroundStyle(palette.muted)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Quick reply templates").font(.system(size: toolBodySize + 1, weight: .semibold)).foregroundStyle(palette.ink)
+                            Text("Copy a reply to use manually. iPhone handles actual incoming-call responses. Nothing is sent automatically.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                        }
+                        Spacer(minLength: 0)
+                    }.padding(14)
+                    rowDivider()
+                    localToggle("Enable Quick Replies", detail: "Allow copying your local templates.", key: \.quickRepliesEnabled)
+                }
+            }
+            toolCaption("QUICK REPLY TEMPLATES")
+            toolCard {
+                VStack(spacing: 0) {
+                    if preferences.replies.isEmpty { Text("No templates yet").font(.system(size: toolBodySize)).foregroundStyle(palette.muted).padding(14) }
+                    ForEach(preferences.replies.indices, id: \.self) { index in
+                        HStack(spacing: 6) {
+                            VStack(spacing: 2) {
+                                Button { moveReply(index, -1) } label: { Image(systemName: "chevron.up").font(.caption.weight(.medium)).frame(width: 29, height: 25) }
+                                    .disabled(index == 0 || !canSave).accessibilityLabel("Move response earlier")
+                                Button { moveReply(index, 1) } label: { Image(systemName: "chevron.down").font(.caption.weight(.medium)).frame(width: 29, height: 25) }
+                                    .disabled(index == preferences.replies.count - 1 || !canSave).accessibilityLabel("Move response later")
+                            }.foregroundStyle(palette.muted)
+                            Text(preferences.replies[index]).font(.system(size: toolBodySize + 1)).foregroundStyle(palette.ink).frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityAction(named: Text("Move earlier")) { moveReply(index, -1) }
+                                .accessibilityAction(named: Text("Move later")) { moveReply(index, 1) }
+                            Button { copyReply(index) } label: { Image(systemName: "doc.on.doc").font(.system(size: 15)).frame(width: 38, height: 44) }
+                                .disabled(!preferences.quickRepliesEnabled || !canSave).accessibilityLabel("Copy response")
+                            Button { beginReplyEdit(index) } label: { Image(systemName: "pencil").font(.system(size: 17)).frame(width: 38, height: 44) }
+                                .disabled(!canSave).accessibilityLabel("Edit response")
+                        }.buttonStyle(.plain).foregroundStyle(palette.muted).padding(.horizontal, 9).padding(.vertical, 3)
+                        rowDivider()
+                    }
+                    if replyCopied { Text("Copied locally. Paste it in the app you choose.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.blue).padding(9) }
+                    Button { beginReplyEdit(nil) } label: {
+                        Label("Add Custom Response", systemImage: "plus").font(.system(size: toolBodySize, weight: .medium)).foregroundStyle(palette.blue)
+                            .frame(maxWidth: .infinity, minHeight: 44).overlay { Capsule().strokeBorder(toolBorder, lineWidth: 0.65) }
+                    }.buttonStyle(.plain).disabled(!canSave || preferences.replies.count >= PhonePreferences.maximumReplies).padding(12)
+                }
+            }
+            toolCaption("SMART RESPONSES & AUTOMATION")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Smart Reply Recommendations", description: "No call, message or Calendar data is read for suggestions.")
+                    rowDivider(); unavailableRow("Auto-Send on Repeated Decline", description: "This app does not send messages automatically.")
+                    rowDivider(); unavailableRow("Default SIM for Text Replies", description: "The system Messages app selects the calling line.")
+                }
+            }
+            toolCaption("TRIGGER GESTURES")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Swipe Up on Incoming Call", description: "System Phone controls incoming call gestures.")
+                    rowDivider(); unavailableRow("Flip to Silence & Text", description: "No system call or gesture access.")
+                }
+            }
+        }
+    }
+    private var replyEditSheet: some View {
+        tactileSheet(title: replyIndex == nil ? "Add Custom Response" : "Edit Response", subtitle: "Saved on this device only. Up to 280 characters.", close: { replyEditor = false }, primary: {
+            var next = preferences
+            guard next.saveReply(replyDraft, at: replyIndex) else { notice = "Enter a nonempty response of up to 280 characters."; return }
+            if savePreferences(next) { replyEditor = false; replyCopied = false }
+        }) {
+            TextEditor(text: $replyDraft).font(.body).foregroundStyle(palette.ink).scrollContentBackground(.hidden)
+                .padding(8).frame(minHeight: 120).background(palette.inset, in: RoundedRectangle(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border, lineWidth: 0.65) }.accessibilityLabel("Response text")
+            if let index = replyIndex {
+                Button("Delete Response", role: .destructive) {
+                    var next = preferences
+                    if next.removeReply(at: index), savePreferences(next) { replyEditor = false }
+                }.font(.subheadline).frame(minHeight: 44)
+            }
+        }
+    }
+    private var soundsPage: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            toolCaption("RINGING")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("SIM Ringtones", description: "Managed in iPhone Settings > Sounds & Haptics.", icon: "bell")
+                    rowDivider(); unavailableRow("Ring Volume", description: "Adjust in system Sounds & Haptics.", icon: "speaker.wave.2")
+                    rowDivider(); unavailableRow("Vibrate on Ring", description: "System ringing and haptics.")
+                }
+            }
+            toolCaption("SYSTEM & CALL AUDIO")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Keypad Tones", description: "System call DTMF tones are not produced by this app.")
+                    rowDivider(); unavailableRow("Call Waiting Chime", description: "Managed by the system Phone app.")
+                    rowDivider()
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Haptic Feedback Strength").font(.system(size: toolBodySize, weight: .medium)).foregroundStyle(palette.ink)
+                        Text("Local feedback when tapping the Grapsee keypad. Device support may vary.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                        HStack(spacing: 4) {
+                            ForEach(PhonePreferences.Haptics.allCases, id: \.self) { strength in
+                                Button {
+                                    var next = preferences; next.haptics = strength
+                                    if savePreferences(next) { keypadFeedback() }
+                                } label: {
+                                    Text(strength.rawValue).font(.system(size: toolCaptionSize, weight: .medium))
+                                        .foregroundStyle(preferences.haptics == strength ? Color.white : palette.ink)
+                                        .padding(.vertical, 7).frame(maxWidth: .infinity)
+                                        .background(preferences.haptics == strength ? palette.buttonBlue : palette.inset, in: Capsule())
+                                }.buttonStyle(.plain).disabled(!canSave).accessibilityAddTraits(preferences.haptics == strength ? [.isSelected] : [])
+                            }
+                        }
+                    }.padding(14)
+                    rowDivider(); unavailableRow("Dialpad Audio Route", description: "System Phone controls audio routing.")
+                }
+            }
+            toolCaption("DO NOT DISTURB & SILENCE")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Flip to Silence", description: "Incoming call audio is managed by iOS.")
+                    rowDivider(); unavailableRow("Ring During Active Call", description: "Managed by the system and carrier.")
+                }
+            }
+            callGuideFooter("Local keypad haptics are saved in this app. They do not change system call audio.")
+        }
+    }
+    private var accessibilityPage: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            toolCaption("REAL-TIME TEXT & CAPTIONS")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Live Call Captions", description: "Use iPhone accessibility features where supported. No call audio is read by Grapsee.")
+                    rowDivider(); unavailableRow("TTY/RTT Mode", description: "Settings > Accessibility > RTT/TTY, where available.")
+                    rowDivider(); unavailableRow("Real-Time Transcription Language", description: "No call transcription service configured.")
+                }
+            }
+            toolCaption("AUDIO & HEARING")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Hearing Aid Compatibility", description: "Use iPhone Accessibility settings.")
+                    rowDivider(); unavailableRow("Mono Audio for Calls", description: "System Accessibility > Audio & Visual.")
+                    rowDivider(); unavailableRow("Enhance Voice Clarity", description: "System and device audio options.")
+                }
+            }
+            toolCaption("VISUAL & INTERACTION")
+            toolCard {
+                VStack(spacing: 0) {
+                    localToggle("Large Dialpad Buttons", detail: "Larger keys and type in this app's keypad.", key: \.largeKeypad)
+                    rowDivider(); unavailableRow("Flash on Incoming Call", description: "System flash notification accessibility settings.")
+                    rowDivider(); unavailableRow("Hold to Answer", description: "System Phone handles incoming call actions.")
+                }
+            }
+            callGuideFooter("This app supports system text scaling and local keypad sizing. It does not process call audio.")
+        }
+    }
+    private var wifiCallingPage: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            toolCaption("SIM LINE SELECTION")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Wi-Fi Calling per line", description: "Open iPhone Settings > Cellular or Mobile Service and choose a line, where supported.", icon: "simcard")
+                    rowDivider(); unavailableRow("Wi-Fi calling status", description: "No line information is accessible.", icon: "wifi")
+                }
+            }
+            toolCaption("CALLING PREFERENCE")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Wi-Fi Preferred", description: "Carrier and iPhone decide how calls are routed.", icon: "wifi")
+                    rowDivider(); unavailableRow("Cellular Preferred", description: "System-managed preference.", icon: "antenna.radiowaves.left.and.right")
+                    rowDivider(); unavailableRow("Wi-Fi Only", description: "No app-level Wi-Fi calling control.", icon: "phone")
+                }
+            }
+            toolCaption("NETWORK & AVAILABILITY")
+            toolCard {
+                VStack(spacing: 0) {
+                    unavailableRow("Current Network", description: "Wi-Fi network name, signal and carrier routing are not inspected.", icon: "wifi")
+                    rowDivider(); unavailableRow("IMS Registration Status", description: "No carrier provisioning data access.", icon: "checkmark.shield")
+                    rowDivider(); unavailableRow("Wi-Fi Call Quality", description: "No call quality, latency or HD voice is measured.", icon: "phone.connection")
+                }
+            }
+            callGuideFooter("Wi-Fi Calling depends on carrier provisioning and iPhone support. Use system Phone settings, not this app, for emergency calling.")
+        }
+    }
+    private func settingsInformationSheet(_ title: String) -> some View {
+        tactileSheet(title: title, subtitle: appVersion, close: { settingsInfo = nil }) {
+            if title == "Advanced / Diagnostics" {
+                Text("Local saved numbers: \(lines.count) • Local warnings: \(localWarnings.count)").font(.subheadline).foregroundStyle(palette.ink)
+                Text("No SIP accounts, IMS status, call recording, directory lookup or remote diagnostics are configured.").font(.subheadline).foregroundStyle(palette.muted)
+            } else {
+                Text("Grapsee Phone is a local-first number preparation app. Your device handles actual calling and messaging.").font(.subheadline).foregroundStyle(palette.ink)
+                Text("No account connection or system call log access.").font(.subheadline).foregroundStyle(palette.muted)
             }
         }
     }
@@ -1684,6 +2127,7 @@ private struct PhoneReferenceHome: View {
     let openRecent: () -> Void
     let openTools: () -> Void
     let openMailbox: () -> Void
+    let openSettings: () -> Void
     let openSearch: () -> Void
     let openDetail: (SavedLine) -> Void
     let useNumber: (String) -> Void
@@ -1741,6 +2185,7 @@ private struct PhoneReferenceHome: View {
                             panelAction("Recent Calls", "clock.arrow.circlepath") { panel = nil; openRecent() }
                             panelAction("Voicemail", "recordingtape") { panel = nil; openMailbox() }
                             panelAction("Phone tools", "phone.circle") { panel = nil; openTools() }
+                            panelAction("Phone Settings", "gearshape") { panel = nil; openSettings() }
                             panelAction("Favorites & Speed Dial", "star.fill") { panel = nil; openFavorites() }
                             panelAction("Saved numbers", "person.2.fill") { panel = nil; openSaved() }
                             panelAction("Keypad", "circle.grid.3x3.fill") { panel = nil; openKeypad() }

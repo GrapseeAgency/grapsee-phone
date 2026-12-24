@@ -66,3 +66,57 @@ enum DialRules {
         }
     }
 }
+
+/// Local-only UI configuration. No system calling or messaging settings are represented here.
+struct PhonePreferences: Codable, Equatable {
+    enum Haptics: String, Codable, CaseIterable {
+        case off = "Off"
+        case soft = "Soft Tactile"
+        case crisp = "Crisp"
+    }
+    static let maximumReplies = 12
+    var quickRepliesEnabled = true
+    var replies = [
+        "I’ll call you back soon.",
+        "I’m in a meeting. Can I call later?",
+        "On my way. I’ll reach out soon.",
+        "Can’t talk right now. Please text me.",
+        "I’m unavailable at the moment.",
+        "I’m busy. Is it urgent?"
+    ]
+    var haptics: Haptics = .off
+    var largeKeypad = false
+    var callWarningsEnabled = true
+
+    static func validatedReply(_ raw: String) -> String? {
+        let reply = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !reply.isEmpty, reply.unicodeScalars.count <= 280,
+              !reply.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
+        return reply
+    }
+    var isValid: Bool {
+        replies.count <= Self.maximumReplies && replies.allSatisfy { Self.validatedReply($0) == $0 }
+    }
+    mutating func saveReply(_ raw: String, at index: Int?) -> Bool {
+        guard let reply = Self.validatedReply(raw) else { return false }
+        if let index = index {
+            guard replies.indices.contains(index) else { return false }
+            replies[index] = reply
+        } else {
+            guard replies.count < Self.maximumReplies else { return false }
+            replies.append(reply)
+        }
+        return true
+    }
+    mutating func moveReply(at index: Int, by offset: Int) -> Bool {
+        guard replies.indices.contains(index), offset == 1 || offset == -1,
+              replies.indices.contains(index + offset) else { return false }
+        replies.swapAt(index, index + offset)
+        return true
+    }
+    mutating func removeReply(at index: Int) -> Bool {
+        guard replies.indices.contains(index) else { return false }
+        replies.remove(at: index)
+        return true
+    }
+}

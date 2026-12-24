@@ -54,5 +54,26 @@ class PhoneVisualReferenceTest {
         ui.onNodeWithText("Caller ID & Spam").assertExists()
         ui.waitUntil(5000){ui.onAllNodesWithText("No locally flagged numbers or available provider flags").fetchSemanticsNodes().isNotEmpty()}
         capture("06-caller-safety-empty")
+        ui.onNodeWithContentDescription("Back").performClick()
+        menu("Phone Settings")
+        ui.onNodeWithText("Phone Settings").assertExists()
+        capture("07-phone-settings")
+        val settings=listOf(
+            Triple("Call Recording","Call Recordings","08-call-recordings"),
+            Triple("Call Forwarding & Waiting","Call Forwarding & Waiting","09-forwarding"),
+            Triple("Quick Responses & Gestures","Quick Responses","10-quick-responses"),
+            Triple("Sounds & Vibration","Sounds & Vibration","11-sounds"),
+            Triple("Accessibility","Accessibility","12-accessibility"),
+            Triple("Wi-Fi Calling","Wi-Fi Calling","13-wifi-calling"),
+            Triple("Caller ID & Spam Protection","Caller ID & Spam","14-spam-settings")
+        )
+        settings.forEach{(row,title,name)->
+            ui.onNodeWithText(row).performScrollTo().performClick()
+            ui.onNodeWithText(title).assertExists()
+            if(name=="10-quick-responses")ui.waitUntil(5000){ui.onAllNodesWithText("I'll call you right back.").fetchSemanticsNodes().isNotEmpty()}
+            capture(name)
+            ui.onNodeWithContentDescription("Back").performClick()
+            ui.onNodeWithText("Phone Settings").assertExists()
+        }
     }
 }
