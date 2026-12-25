@@ -156,7 +156,7 @@ import kotlinx.coroutines.withContext
         onDismissRequest={if(!busy)panel=if(panel=="confirm")"add" else ""},title={Text(when(panel){"add"->"Add a blocked number";"confirm"->"Block this number?";"remove"->"Unblock number?";"options"->"Blocked numbers";else->"About blocking"})},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             when(panel){
-                "add"->{OutlinedTextField(draft,{draft=it.take(80)},singleLine=true,label={Text("Phone number")},enabled=!busy)
+                "add"->{PhoneTactileField(draft,{draft=it.take(80)},"Phone number","Enter exact number",enabled=!busy)
                     saved.filter{it.name.contains(draft,true)||it.number.contains(draft,true)}.take(6).forEach{line->TextButton(onClick={draft=line.number}){Text(line.name+" · "+line.number)}}
                     Text("Only an explicitly confirmed number is added to Android's blocklist.")
                     if(BlockNumberRules.normalized(draft)==null&&draft.isNotBlank())Text("Enter a valid ordinary phone number.",color=p.danger)
@@ -334,7 +334,7 @@ import kotlinx.coroutines.withContext
     if(panel.isNotBlank())PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,onDismissRequest={if(!busy)panel=""},title={Text(when(panel){"report"->"Mark a number locally";"remove"->"Remove local flag?";else->"About Caller ID & Spam"})},
         text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
             when(panel){
-                "report"->{OutlinedTextField(draft,{draft=it.take(80)},singleLine=true,label={Text("Number")},enabled=!busy);Text("This is your own unverified local label. No external report is sent and the number will not be blocked automatically.")}
+                "report"->{PhoneTactileField(draft,{draft=it.take(80)},"Number","Enter exact number",enabled=!busy);Text("This is your own unverified local label. No external report is sent and the number will not be blocked automatically.")}
                 "remove"->Text("Remove your local flag for "+chosen+"?")
                 else->Text("No automated spam lookup, caller identity database, directory, SMS filtering or automatic call decline is connected. You can manage your own local flags and explicitly review Android number blocking.")
             }

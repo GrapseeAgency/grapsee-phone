@@ -151,16 +151,16 @@ import java.time.format.FormatStyle
             when(panel){
                 "edit"->{
                     TextButton(onClick={panel="";onEditName()}){Text("Edit name")}
-                    OutlinedTextField(draft.label,{draft=draft.copy(label=it.take(30))},label={Text("Primary label")},singleLine=true)
-                    OutlinedTextField(draft.group,{draft=draft.copy(group=it.take(40))},label={Text("Group / label")},singleLine=true)
-                    OutlinedTextField(draft.secondaryNumber,{draft=draft.copy(secondaryNumber=it.take(80))},label={Text("Secondary phone number")},singleLine=true)
-                    OutlinedTextField(draft.secondaryLabel,{draft=draft.copy(secondaryLabel=it.take(30))},label={Text("Secondary label")},singleLine=true)
-                    OutlinedTextField(draft.email,{draft=draft.copy(email=it.take(254))},label={Text("Email")},singleLine=true)
-                    OutlinedTextField(draft.birthday,{draft=draft.copy(birthday=it.take(10))},label={Text("Birthday (YYYY-MM-DD)")},singleLine=true)
+                    PhoneTactileField(draft.label,{draft=draft.copy(label=it.take(30))},"Primary label","Enter a label")
+                    PhoneTactileField(draft.group,{draft=draft.copy(group=it.take(40))},"Group / label","Optional group")
+                    PhoneTactileField(draft.secondaryNumber,{draft=draft.copy(secondaryNumber=it.take(80))},"Secondary phone number","Enter another number")
+                    PhoneTactileField(draft.secondaryLabel,{draft=draft.copy(secondaryLabel=it.take(30))},"Secondary label","Optional label")
+                    PhoneTactileField(draft.email,{draft=draft.copy(email=it.take(254))},"Email","Enter an optional email")
+                    PhoneTactileField(draft.birthday,{draft=draft.copy(birthday=it.take(10))},"Birthday","YYYY-MM-DD")
                     if(error.isNotEmpty()) Text(error,color=p.danger)
                 }
                 "note"-> {
-                    OutlinedTextField(noteEdit,{noteEdit=it.take(4000)},label={Text("Local call note")},minLines=3,enabled=!busy)
+                    PhoneTactileField(noteEdit,{noteEdit=it.take(4000)},"Local call note","Write a private note",minLines=3,maxLines=7,enabled=!busy)
                     if(notice.isNotBlank()) Text(notice,color=p.danger)
                 }
                 "line"->{
@@ -180,7 +180,7 @@ import java.time.format.FormatStyle
             }
         }
     },confirmButton={
-        TextButton(enabled=!busy,onClick={
+        fun applyChoice(){
             when(panel){
                 "edit"->{val checked=draft.validated();if(checked==null){error=if(DialRules.inspect(draft.secondaryNumber).requiresInternationalFormat) "Remove the optional international (0) marker and enter the exact number." else "Check the phone number, email and date."}else{onSaveMeta(checked);panel=""}}
                 "note"->{busy=true;scope.launch{val ok=withContext(Dispatchers.IO){runCatching{store.save(line.number,noteEdit)}.getOrDefault(false)}
@@ -189,7 +189,11 @@ import java.time.format.FormatStyle
                 "share"->{panel="";onShare(line,meta)}
                 else->panel=""
             }
-        }){Text(if(panel=="edit"||panel=="note")"Save" else if(panel=="delete")"Delete" else if(panel=="share")"Share" else "Close",color=if(panel=="delete")p.danger else p.accent)}
+        }
+        if(panel=="edit"||panel=="note")PhoneEditorAction("Save",!busy,::applyChoice)
+        else TextButton(enabled=!busy,onClick=::applyChoice){
+            Text(if(panel=="delete")"Delete" else if(panel=="share")"Share" else "Close",color=if(panel=="delete")p.danger else p.accent)
+        }
     },dismissButton={if(panel in listOf("edit","note","delete","share"))TextButton(enabled=!busy,onClick={panel=""}){Text("Cancel")}})
 }
 

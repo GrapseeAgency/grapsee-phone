@@ -6,7 +6,8 @@ import EventKitUI
 struct PhoneHome: View {
     @State private var tab = 2
     @Environment(\.colorScheme) private var scheme
-    private var palette: HomePalette { HomePalette(dark: scheme == .dark) }
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var palette: HomePalette { HomePalette(dark:scheme == .dark, accountPaper:toolPath.last == .account || toolPath.last == .menu || fullPagePresented) }
     @State private var number = ""
     @State private var lines = [SavedLine]()
     @State private var canSave = false
@@ -1012,12 +1013,15 @@ struct PhoneHome: View {
         }.background(palette.background)
     }
     private func editorField(_ title: String, value: Binding<String>, keyboard: UIKeyboardType = .default) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(palette.muted)
-            TextField(title, text: value).font(.body).foregroundStyle(palette.ink)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: toolCaptionSize, weight: .medium)).foregroundStyle(palette.muted)
+            TextField("", text: value, prompt: Text(keyboard == .phonePad ? "Enter number" : keyboard == .emailAddress ? "Enter email" : title == "Name" ? "Enter your name" : "Enter value").foregroundStyle(palette.muted.opacity(0.75)))
+                .font(.system(size: toolBodySize + 1)).foregroundStyle(palette.ink)
                 .keyboardType(keyboard).textInputAutocapitalization(keyboard == .default ? .sentences : .never)
-        }.padding(12).background(palette.inset, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border, lineWidth: 0.65) }
+                .accessibilityLabel(title)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 7).padding(.horizontal, 11)
+            .frame(minHeight: 44)
+            .overlay(alignment: .bottom) { palette.border.frame(height: 0.5).accessibilityHidden(true) }
     }
     private func saveContactEdit() {
         guard canSave, let normalized = DialRules.normalized(editPhone) else { notice = "Enter a valid phone number."; return }
@@ -1189,15 +1193,15 @@ struct PhoneHome: View {
         }.frame(minHeight: 52)
     }
     private var toolBackground: Color {
-        palette.dark ? palette.background : (inSettingsTools ? Color(red: 248/255.0, green: 247/255.0, blue: 243/255.0) : Color(red: 247/255.0, green: 246/255.0, blue: 241/255.0))
+        (palette.dark || palette.accountPaper) ? palette.background : (inSettingsTools ? Color(red: 248/255.0, green: 247/255.0, blue: 243/255.0) : Color(red: 247/255.0, green: 246/255.0, blue: 241/255.0))
     }
     private var toolSurface: Color {
-        palette.dark ? palette.surface : (inSettingsTools ? Color(red: 254/255.0, green: 253/255.0, blue: 249/255.0) : Color(red: 253/255.0, green: 252/255.0, blue: 248/255.0))
+        (palette.dark || palette.accountPaper) ? palette.surface : (inSettingsTools ? Color(red: 254/255.0, green: 253/255.0, blue: 249/255.0) : Color(red: 253/255.0, green: 252/255.0, blue: 248/255.0))
     }
     private var settingsInset: Color {
         palette.dark ? palette.inset : Color(red: 245/255.0, green: 242/255.0, blue: 235/255.0)
     }
-    private var toolBorder: Color { palette.dark ? palette.border : Color(red: 218/255.0, green: 214/255.0, blue: 205/255.0) }
+    private var toolBorder: Color { (palette.dark || palette.accountPaper) ? palette.border : Color(red: 218/255.0, green: 214/255.0, blue: 205/255.0) }
     private var toolCreamEnd: Color { palette.dark ? palette.background : Color(red: 243/255.0, green: 239/255.0, blue: 228/255.0) }
     private func toolCard<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content().frame(maxWidth: .infinity, alignment: .leading)
@@ -1802,10 +1806,6 @@ struct PhoneHome: View {
                     }.padding(.horizontal, 13).padding(.vertical, 10).frame(minHeight: 52)
                 }.buttonStyle(.plain).accessibilityLabel("Account & Settings")
             }
-            settingsGroup("PHONE SETUP", rows: [
-                SettingsEntry(title: "Default Phone & Permissions", detail: "System Phone and calling availability", icon: "phone.circle", page: nil),
-                SettingsEntry(title: "Local-First Policy", detail: "On-device data and explicit system handoff", icon: "lock", page: nil)
-            ])
             settingsGroup("CALLING & NETWORK", rows: [
                 SettingsEntry(title: "SIM & Network", detail: "System calling line, mobile data and network", icon: "simcard", page: .simNetwork),
                 SettingsEntry(title: "Call Forwarding & Waiting", detail: "Carrier and iPhone settings", icon: "phone.arrow.up.right", page: .forwarding),
@@ -1825,6 +1825,10 @@ struct PhoneHome: View {
             settingsGroup("ABOUT", rows: [
                 SettingsEntry(title: "About Grapsee Phone", detail: appVersion, icon: "info.circle", page: .about),
                 SettingsEntry(title: "Advanced / Diagnostics", detail: "Local preferences, SIP availability and diagnostics", icon: "gearshape", page: .advanced)
+            ])
+            settingsGroup("PHONE SETUP", rows: [
+                SettingsEntry(title: "Default Phone & Permissions", detail: "System Phone and calling availability", icon: "phone.circle", page: nil),
+                SettingsEntry(title: "Local-First Policy", detail: "On-device data and explicit system handoff", icon: "lock", page: nil)
             ])
             Text("Grapsee Phone • Local-first call preparation").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted).frame(maxWidth: .infinity)
         }
@@ -2489,112 +2493,173 @@ struct PhoneHome: View {
         saveEnabled: Bool = true, @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 7) {
-                Button(action: close) { Image(systemName: "chevron.left").frame(width: 42, height: 44) }
+            HStack(spacing: 4) {
+                Button(action: close) { Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44) }
                     .accessibilityLabel("Back")
-                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(title).font(.system(size: toolHeaderSize, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
-                if let primary = primary {
-                    Button("Save", action: primary).font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.blue).frame(minWidth: 44, minHeight: 44)
-                        .disabled(!canSave || !saveEnabled)
-                }
-            }.buttonStyle(.plain).foregroundStyle(palette.ink).padding(.horizontal, 8)
+            }.buttonStyle(.plain).foregroundStyle(palette.ink).padding(.horizontal, 4)
             palette.border.frame(height: 0.65).accessibilityHidden(true)
             ScrollView {
-                VStack(alignment: .leading, spacing: 15) {
-                    Text(subtitle).font(.subheadline).foregroundStyle(palette.muted)
-                    VStack(alignment: .leading, spacing: 12, content: content)
-                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 13) {
+                    if title == "My Card" {
+                        HStack(alignment: .center, spacing: 10) {
+                            Image(systemName: "person.crop.circle").font(.system(size: 28, weight: .regular))
+                                .foregroundStyle(palette.blue).frame(width: 46, height: 46)
+                                .background(palette.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(myCard.name.isEmpty ? "Your local profile" : myCard.name).font(.system(size: toolBodySize + 2, weight: .semibold)).foregroundStyle(palette.ink)
+                                Text("On this device · No account").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                            }
+                            Spacer(minLength: 0)
+                        }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(palette.surface, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border, lineWidth: 0.65) }
+                    }
+                    Text(subtitle).font(.system(size: toolCaptionSize + 1)).foregroundStyle(palette.muted)
+                    VStack(alignment: .leading, spacing: 8, content: content)
+                        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                         .background(palette.surface, in: RoundedRectangle(cornerRadius: 12))
                         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border, lineWidth: 0.65) }
-                    if primary != nil { Button("Cancel", action: close).font(.subheadline).foregroundStyle(palette.blue).frame(minHeight: 44) }
-                }.padding(14).frame(maxWidth: 540).frame(maxWidth: .infinity)
+                }.padding(12).frame(maxWidth: 540).frame(maxWidth: .infinity)
+            }
+            if let primary = primary {
+                VStack(spacing: 9) {
+                    Button(action: primary) {
+                        Text("Save").font(.system(size: toolBodySize + 2, weight: .semibold)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(palette.buttonBlue, in: RoundedRectangle(cornerRadius: 10))
+                    }.buttonStyle(.plain).disabled(!canSave || !saveEnabled)
+                    Button("Cancel", action: close).font(.system(size: toolBodySize + 1, weight: .medium))
+                        .foregroundStyle(palette.blue).frame(maxWidth: .infinity, minHeight: 44)
+                }.padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: 540).frame(maxWidth: .infinity)
+                    .background(palette.background).overlay(alignment: .top) { palette.border.frame(height: 0.65) }
             }
         }.background(palette.background.ignoresSafeArea())
     }
 
+    private func accountCaption(_ title: String) -> some View {
+        Text(title).font(.system(size: toolCaptionSize, weight: .medium)).foregroundStyle(palette.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func accountRow(_ title: String, _ detail: String, icon: String, value: String = "", action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .top, spacing: 7) {
+                    Image(systemName: icon).font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(palette.ink).frame(width: 16, height: 20).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        if typeSize.isAccessibilitySize || value.isEmpty {
+                            Text(title).font(.system(size: toolBodySize, weight: .medium)).foregroundStyle(palette.ink)
+                            if !value.isEmpty { Text(value).font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted) }
+                        } else {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                                    Text(title).font(.system(size: toolBodySize, weight: .medium)).foregroundStyle(palette.ink).fixedSize()
+                                    Spacer(minLength: 0)
+                                    Text(value).font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted).fixedSize()
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(title).font(.system(size: toolBodySize, weight: .medium)).foregroundStyle(palette.ink)
+                                    Text(value).font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                                }
+                            }
+                        }
+                        Text(detail).font(.system(size: toolCaptionSize - 0.5)).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .regular)).foregroundStyle(palette.muted.opacity(0.72))
+                        .frame(width: 10, height: 20).accessibilityHidden(true)
+                }
+            }.padding(.horizontal, 10).padding(.vertical, 5).frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
     private var phoneMenuPage: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 7) {
-                Button(action: popTool) { Image(systemName: "chevron.left").frame(width: 42, height: 44) }
+            HStack(spacing: 4) {
+                Button(action: popTool) { Image(systemName: "chevron.left").font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44) }
                     .accessibilityLabel("Back")
                 Text("Phone").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
-            }.buttonStyle(.plain).foregroundStyle(palette.ink).padding(.horizontal, 8)
+            }.buttonStyle(.plain).foregroundStyle(palette.ink).padding(.horizontal, 4)
             palette.border.frame(height: 0.65).accessibilityHidden(true)
             ScrollView {
-                VStack(alignment: .leading, spacing: 15) {
-                    settingsCaption("PHONE")
+                VStack(alignment: .leading, spacing: 11) {
+                    accountCaption("PHONE")
                     toolCard {
                         VStack(spacing: 0) {
-                            settingsRow("Recent Calls", "System call history availability", icon: "clock") { toolPath=[]; tab=4 }
+                            accountRow("Recent Calls", "System call history availability", icon: "clock") { toolPath=[]; tab=4 }
                             rowDivider()
-                            settingsRow("Favorites & Speed Dial", "Local favorite contacts", icon: "star") { toolPath=[]; tab=3 }
+                            accountRow("Favorites & Speed Dial", "Local favorite contacts", icon: "star") { toolPath=[]; tab=3 }
                             rowDivider()
-                            settingsRow("Saved numbers", "Local saved contacts", icon: "person.2") { toolPath=[]; tab=1 }
+                            accountRow("Saved numbers", "Local saved contacts", icon: "person.2") { toolPath=[]; tab=1 }
                             rowDivider()
-                            settingsRow("Keypad", "Prepare a number for review", icon: "circle.grid.3x3.fill") { toolPath=[]; tab=0 }
+                            accountRow("Keypad", "Prepare a number for review", icon: "circle.grid.3x3.fill") { toolPath=[]; tab=0 }
                             rowDivider()
-                            settingsRow("Phone Search", "Find your saved numbers", icon: "magnifyingglass") { toolPath=[]; openPhoneSearch(from:2) }
+                            accountRow("Phone Search", "Find your saved numbers", icon: "magnifyingglass") { toolPath=[]; openPhoneSearch(from:2) }
                         }
                     }
-                    settingsCaption("CALLING & SAFETY")
+                    accountCaption("CALLING & SAFETY")
                     toolCard {
                         VStack(spacing: 0) {
-                            settingsRow("Voicemail", "Carrier service availability", icon: "recordingtape") { openTool(.voicemail) }
+                            accountRow("Voicemail", "Carrier service availability", icon: "recordingtape", value: "Carrier") { openTool(.voicemail) }
                             rowDivider()
-                            settingsRow("Phone tools", "System calling and local tools", icon: "phone.circle") { openTool(.tools) }
+                            accountRow("Phone tools", "System calling and local tools", icon: "phone.circle") { openTool(.tools) }
                         }
                     }
-                    settingsCaption("SETTINGS")
+                    accountCaption("SETTINGS")
                     toolCard {
                         VStack(spacing: 0) {
-                            settingsRow("Account & Settings", "Local guest profile and privacy", icon: "person.crop.circle") { openTool(.account) }
+                            accountRow("Account & Settings", "Local guest profile and privacy", icon: "person.crop.circle") { openTool(.account) }
                             rowDivider()
-                            settingsRow("Phone Settings", "Calling and local preferences", icon: "gearshape") { openTool(.settings) }
+                            accountRow("Phone Settings", "Calling and local preferences", icon: "gearshape", value: "Preferences") { openTool(.settings) }
                             rowDivider()
-                            settingsRow("Default Phone & Permissions", "System Phone handles calls", icon: "phone.circle") { settingsInfo="Default Phone & Permissions" }
+                            accountRow("Default Phone & Permissions", "System Phone handles calls", icon: "phone.circle") { settingsInfo="Default Phone & Permissions" }
                         }
                     }
                     Text("Grapsee Phone · " + appVersion).font(.caption2).foregroundStyle(palette.muted).frame(maxWidth:.infinity)
-                }.padding(.horizontal,14).padding(.vertical,13).frame(maxWidth:540).frame(maxWidth:.infinity)
+                }.padding(.horizontal,12).padding(.vertical,13).frame(maxWidth:540).frame(maxWidth:.infinity)
             }
         }.background(palette.background.ignoresSafeArea())
     }
 
     private var accountPage: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 7) {
-                Button(action: popTool) { Image(systemName: "chevron.left").frame(width: 42, height: 44) }
+            HStack(spacing: 4) {
+                Button(action: popTool) { Image(systemName: "chevron.left").font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44) }
                     .accessibilityLabel("Back")
-                Text("Account & Settings").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("Account & Settings").font(.system(size: toolHeaderSize, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
                 Button { settingsInfo = "Support & Feedback" } label: {
                     Image(systemName: "questionmark.circle").frame(width: 44, height: 44)
                 }.accessibilityLabel("Account help")
-            }.buttonStyle(.plain).foregroundStyle(palette.ink).padding(.horizontal, 8)
+            }.buttonStyle(.plain).foregroundStyle(palette.ink).padding(.horizontal, 4)
             palette.border.frame(height: 0.65).accessibilityHidden(true)
             ScrollView {
-                VStack(alignment: .leading, spacing: 15) {
+                VStack(alignment: .leading, spacing: 11) {
                     toolCard {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: "paperplane").font(.system(size: 21, weight: .medium))
-                                    .foregroundStyle(palette.blue).frame(width: 34, height: 36)
+                                AccountPlaneGlyph()
+                                    .stroke(palette.blue, style: StrokeStyle(lineWidth: 1.45, lineCap: .round, lineJoin: .round))
+                                    .frame(width: 22, height: 23).frame(width: 34, height: 36)
                                     .background(palette.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("GrapMail account").font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink)
-                                    Text("Guest · Local Phone").font(.caption.weight(.medium)).foregroundStyle(palette.muted)
+                                    Text("GrapMail account").font(.system(size: toolBodySize + 1, weight: .semibold)).foregroundStyle(palette.ink)
+                                    Text("Guest · Local Phone").font(.system(size: toolCaptionSize, weight: .medium)).foregroundStyle(palette.muted)
                                     Text(myCard.name.isEmpty ? "Phone is not linked. Saved numbers and calling preferences stay on this device." : myCard.name + " · Local My Card. No account connected.")
                                         .font(.caption).foregroundStyle(palette.muted)
                                 }
                                 Spacer(minLength: 0)
                             }
                             Button(action: beginMyCard) {
-                                Label("Edit My Card", systemImage: "person.crop.circle")
-                                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                VStack(spacing: 2) {
+                                    Label("Edit My Card", systemImage: "person.crop.circle").font(.system(size: toolBodySize + 1, weight: .semibold))
+                                    Text("Manage your local profile").font(.system(size: toolCaptionSize)).opacity(0.9)
+                                }.foregroundStyle(.white).padding(.vertical, 7)
                                     .frame(maxWidth: .infinity, minHeight: 44)
                                     .background(palette.buttonBlue, in: RoundedRectangle(cornerRadius: 10))
                             }.buttonStyle(.plain).disabled(!canSave)
@@ -2602,45 +2667,45 @@ struct PhoneHome: View {
                                 Text("Account connection unavailable").font(.caption.weight(.medium)).foregroundStyle(palette.muted)
                                     .frame(maxWidth: .infinity, minHeight: 40)
                             }.buttonStyle(.plain)
-                        }.padding(12)
+                        }.padding(11)
                     }
-                    settingsCaption("PHONE SETTINGS")
+                    accountCaption("PHONE SETTINGS")
                     toolCard {
                         VStack(spacing: 0) {
-                            settingsRow("Phone General Settings", "Manage local app preferences", icon: "gearshape") { openTool(.settings) }
+                            accountRow("Phone General Settings", "Manage local app preferences", icon: "gearshape", value: "Preferences") { openTool(.settings) }
                             rowDivider()
-                            settingsRow("SIM & Calling Line", "System-managed cellular calling", icon: "simcard") { openTool(.sim) }
+                            accountRow("SIM & Calling Line", "System-managed cellular calling", icon: "simcard", value: "System Phone") { openTool(.sim) }
                             rowDivider()
-                            settingsRow("Sounds & Vibration", "Keypad haptics and system audio", icon: "bell") { openTool(.sounds) }
+                            accountRow("Sounds & Vibration", "Keypad haptics and system audio", icon: "bell", value: preferences.haptics.rawValue) { openTool(.sounds) }
                             rowDivider()
-                            settingsRow("Appearance & Accessibility", "System appearance and large keypad controls", icon: "figure.stand") { openTool(.accessibility) }
+                            accountRow("Appearance & Accessibility", "System appearance and large keypad controls", icon: "figure.stand", value: scheme == .dark ? "Dark" : "Light") { openTool(.accessibility) }
                             rowDivider()
-                            settingsRow("Quick Responses", "Manage local response templates", icon: "message") { openTool(.quickResponses) }
+                            accountRow("Quick Responses", "Manage local response templates", icon: "message", value: "\(preferences.replies.count) saved") { openTool(.quickResponses) }
                             rowDivider()
-                            settingsRow("Blocked Numbers & Caller Safety", "Local warnings and system limitations", icon: "shield") { openTool(.blockingSettings) }
+                            accountRow("Blocked Numbers & Caller Safety", "Local warnings and system limitations", icon: "shield", value: "\(localWarnings.count) local") { openTool(.blockingSettings) }
                             rowDivider()
-                            settingsRow("Default Phone & Permissions", "iPhone Phone handles actual calls", icon: "phone.circle") { settingsInfo = "Default Phone & Permissions" }
+                            accountRow("Default Phone & Permissions", "iPhone Phone handles actual calls", icon: "phone.circle", value: "System") { settingsInfo = "Default Phone & Permissions" }
                             rowDivider()
-                            settingsRow("Voicemail & Calling Services", "Carrier managed availability", icon: "recordingtape") { openTool(.voicemail) }
+                            accountRow("Voicemail & Calling Services", "Carrier managed availability", icon: "recordingtape", value: "Carrier") { openTool(.voicemail) }
                         }
                     }
-                    settingsCaption("CLOUD SYNC")
+                    accountCaption("CLOUD SYNC")
                     toolCard { unavailableRow("Account sync unavailable", description: "Phone has no account connection or cloud storage.", icon: "icloud.slash") }
-                    settingsCaption("DATA & PRIVACY")
+                    accountCaption("DATA & PRIVACY")
                     toolCard {
                         VStack(spacing: 0) {
-                            settingsRow("Local-First Policy", "Local storage and explicit system handoff", icon: "lock") { settingsInfo = "Privacy Policy" }
+                            accountRow("Local-First Policy", "Local storage and explicit system handoff", icon: "lock", value: "On device") { settingsInfo = "Privacy Policy" }
                             rowDivider()
-                            settingsRow("Export & Manage Settings", "Non-personal export and local preference reset", icon: "square.and.arrow.up") { openTool(.advanced) }
+                            accountRow("Export & Manage Settings", "Non-personal export and local preference reset", icon: "square.and.arrow.up") { openTool(.advanced) }
                             rowDivider()
-                            settingsRow("About Grapsee Phone", appVersion, icon: "info.circle") { openTool(.about) }
+                            accountRow("About Grapsee Phone", appVersion, icon: "info.circle") { openTool(.about) }
                         }
                     }
                     Label("Local-First Privacy · Phone stores your saved numbers on this device. Cellular calls use system Phone.", systemImage: "checkmark.shield")
                         .font(.caption).foregroundStyle(palette.muted).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                         .background(palette.inset, in: RoundedRectangle(cornerRadius: 9))
                     Text("Grapsee Phone · " + appVersion).font(.caption2).foregroundStyle(palette.muted).frame(maxWidth: .infinity)
-                }.padding(.horizontal, 14).padding(.top, 13).padding(.bottom, 20)
+                }.padding(.horizontal, 12).padding(.top, 13).padding(.bottom, 20)
                     .frame(maxWidth: 540).frame(maxWidth: .infinity)
             }
         }.background(palette.background.ignoresSafeArea())
@@ -2775,21 +2840,39 @@ struct PhoneHome: View {
 // Shared tactile Home surfaces. All colors derive from the same active appearance.
 private struct HomePalette {
     let dark: Bool
+    var accountPaper: Bool = false
     private func color(_ light: UInt32, _ night: UInt32) -> Color {
         let rgb = dark ? night : light
         return Color(red: Double((rgb >> 16) & 255) / 255,
                      green: Double((rgb >> 8) & 255) / 255,
                      blue: Double(rgb & 255) / 255)
     }
-    var background: Color { color(0xF5F3EE, 0x17191D) }
-    var surface: Color { color(0xFCFBF7, 0x1E222A) }
-    var inset: Color { color(0xEDE9E0, 0x2A303A) }
-    var border: Color { color(0xD9D5CB, 0x404854) }
+    var background: Color { color(accountPaper ? 0xFAF9F5 : 0xF5F3EE, 0x17191D) }
+    var surface: Color { color(accountPaper ? 0xFEFDF9 : 0xFCFBF7, 0x1E222A) }
+    var inset: Color { color(accountPaper ? 0xF3F1EB : 0xEDE9E0, 0x2A303A) }
+    var border: Color { color(accountPaper ? 0xDDD8CE : 0xD9D5CB, 0x404854) }
     var ink: Color { color(0x151B28, 0xF3F5FA) }
     var muted: Color { color(0x605C52, 0xB9C2D0) }
-    var blue: Color { color(0x2860D9, 0x77A7FF) }
-    var buttonBlue: Color { color(0x2860D9, 0x285ABB) }
+    var blue: Color { color(accountPaper ? 0x2760ED : 0x2860D9, 0x77A7FF) }
+    var buttonBlue: Color { color(accountPaper ? 0x2760ED : 0x2860D9, 0x285ABB) }
     var shadow: Color { .black.opacity(dark ? 0.25 : 0.055) }
+}
+
+/// Calendar's authored paper-plane contour, shared across Phone platforms.
+private struct AccountPlaneGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        let u = min(rect.width, rect.height) / 24
+        let x = rect.midX - 12*u, y = rect.midY - 12*u
+        var path = Path()
+        path.move(to: CGPoint(x: x+2*u, y: y+10.4*u))
+        path.addLine(to: CGPoint(x: x+21.2*u, y: y+3.5*u))
+        path.addLine(to: CGPoint(x: x+15.2*u, y: y+21.2*u))
+        path.addLine(to: CGPoint(x: x+11.3*u, y: y+13.7*u))
+        path.closeSubpath()
+        path.move(to: CGPoint(x: x+11.3*u, y: y+13.7*u))
+        path.addLine(to: CGPoint(x: x+20.6*u, y: y+4.2*u))
+        return path
+    }
 }
 
 private struct PhoneReferenceHome: View {

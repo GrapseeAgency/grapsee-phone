@@ -144,7 +144,7 @@ import kotlinx.coroutines.withContext
             when(panel) {
                 "note" -> Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("Private to this device. Saving does not change the Android call log.")
-                    OutlinedTextField(edited,{if(it.length<=4000)edited=it},label={Text("Note")},modifier=Modifier.fillMaxWidth(),minLines=3,maxLines=6,enabled=!busy)
+                    PhoneTactileField(edited,{if(it.length<=4000)edited=it},"Note","Write a private call note",minLines=3,maxLines=6,enabled=!busy)
                     if(notice.isNotBlank()) Text(notice,color=p.danger)
                 }
                 "clear" -> Text("System call history is read-only here. No calls have been removed. Manage it in a supported system phone application.")
@@ -158,8 +158,8 @@ import kotlinx.coroutines.withContext
             }
         },
         confirmButton={
-            if(panel=="note") TextButton(onClick={
-                if(number.isBlank()||busy||!PhoneHistory.canRead(context))return@TextButton
+            if(panel=="note") PhoneEditorAction("Save",enabled=!busy,onClick={
+                if(number.isBlank()||busy||!PhoneHistory.canRead(context))return@PhoneEditorAction
                 busy=true
                 val value=edited
                 scope.launch {
@@ -167,7 +167,7 @@ import kotlinx.coroutines.withContext
                     if(saved){note=value;panel="";notice=""}else notice="Could not save the call note."
                     busy=false
                 }
-            },enabled=!busy){Text("Save")}
+            })
             else TextButton(onClick={panel=""}){Text("Close")}
         },
         dismissButton={if(panel=="note")TextButton(onClick={panel=""},enabled=!busy){Text("Cancel")}}

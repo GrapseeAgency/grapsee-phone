@@ -80,14 +80,15 @@ final class VisualReferenceTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["--synthetic-handoff-ui", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        XCTAssertTrue(receipt.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Profile"].waitForExistence(timeout: 10))
         assertNoHandoff()
     }
 
     private func assertNoHandoff(file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertEqual(receipt.label, "Accepted: 0, unexpected: 0", file: file, line: line)
+        XCTAssertEqual(app.state, .runningForeground, file: file, line: line)
+        XCTAssertFalse(receipt.exists, "Normal visual captures must not use the fake handoff receipt", file: file, line: line)
     }
 
     private func tapButton(_ prefix: String) {
@@ -133,7 +134,7 @@ final class VisualReferenceTests: XCTestCase {
         app.terminate()
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        XCTAssertTrue(receipt.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Profile"].waitForExistence(timeout: 10))
         app.buttons["Home"].tap()
         tapButton("Profile")
         capture("Account & Settings", "26-Account-Large-Text")
@@ -211,6 +212,11 @@ final class VisualReferenceTests: XCTestCase {
         for (button, title, filename) in pages {
             tapButton(button)
             capture(title, filename)
+            if title == "Quick Responses" {
+                tapButton("Add custom response")
+                capture("Add Custom Response", "29-Quick-Response-Editor")
+                app.buttons["Back"].tap()
+            }
             app.buttons["Back"].tap()
         }
         assertNoHandoff()

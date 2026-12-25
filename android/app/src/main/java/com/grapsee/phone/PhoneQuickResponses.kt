@@ -168,7 +168,7 @@ import kotlinx.coroutines.withContext
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 when(panel) {
                     "edit"->{
-                        OutlinedTextField(draft,{if(it.length<=160)draft=it},label={Text("Response")},minLines=2,maxLines=4,modifier=Modifier.fillMaxWidth(),enabled=!busy)
+                        PhoneTactileField(draft,{if(it.length<=160)draft=it},"Response","Write a response template",minLines=2,maxLines=4,enabled=!busy)
                         Text("Saved on this device. Never sent until you choose it on a supported incoming call.",fontSize=12.sp)
                         if(index>=0&&current!=null)TextButton(onClick={persist(current.removed(index))},enabled=!busy){Text("Remove response",color=p.danger)}
                     }
@@ -196,7 +196,7 @@ import kotlinx.coroutines.withContext
             }
         },confirmButton={
             when(panel){
-                "edit"->TextButton(onClick={current?.withTemplate(index.takeIf{it>=0},draft)?.let(::persist)},enabled=!busy&&current?.withTemplate(index.takeIf{it>=0},draft)!=null){Text("Save")}
+                "edit"->PhoneEditorAction("Save",enabled=!busy&&current?.withTemplate(index.takeIf{it>=0},draft)!=null,onClick={current?.withTemplate(index.takeIf{it>=0},draft)?.let(::persist)})
                 "reset"->TextButton(onClick={current?.let{persist(it.copy(templates=defaultQuickReplyTemplates()))}},enabled=!busy&&current!=null){Text("Restore")}
                 else->TextButton(onClick={panel=""},enabled=!busy){Text("Close")}
             }

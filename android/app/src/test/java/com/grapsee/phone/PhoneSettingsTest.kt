@@ -8,6 +8,7 @@ class PhoneSettingsTest {
     @Test fun settingsIndexContainsEveryUniqueRoute(){
         val entries=phoneSettingsMatches("")
         assertEquals(15,entries.size)
+        assertEquals(listOf("lines","forwarding","voicemail","wifi","spam-settings","blocked","recordings","sounds","accessibility","quick","about","advanced"),entries.take(12).map{it.key})
         assertEquals(entries.size,entries.map{it.key}.distinct().size)
         assertEquals(setOf("lines","forwarding","voicemail","wifi","spam-settings","blocked","recordings","sounds","accessibility","quick","about","advanced","permissions","privacy","appearance"),entries.map{it.key}.toSet())
     }
@@ -27,5 +28,10 @@ class PhoneSettingsTest {
         assertEquals(Color(0xFFFEFDF9),measuredSettingsPalette(base,"sounds",false).card)
         assertEquals(base,measuredSettingsPalette(base,"settings",true))
         assertEquals(Color(0xFFF6F5F0),base.page)
+        val account=measuredAccountPalette(base,false)
+        assertEquals(Color(0xFFFAF9F5),account.page)
+        assertEquals(Color(0xFFFEFDF9),account.card)
+        assertEquals(Color(0xFF2760ED),account.accent)
+        assertEquals(base,measuredAccountPalette(base,true))
     }
 }

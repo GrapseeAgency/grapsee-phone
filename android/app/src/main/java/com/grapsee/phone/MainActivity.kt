@@ -899,12 +899,14 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     },bottomBar={if(dialog!="save" && !inWorkflow && detailNumber==null && contactNumber==null && !showingSearch && (toolsPage.isEmpty() || toolsPage=="voicemail" && !voicemailDetail&&toolsTrail.isEmpty())) PhoneNavigation(tab,::goTo)}) { insets ->
         pageStates.SaveableStateProvider(visibleKey) {
         when {
-            dialog=="save" -> {
+            dialog=="save" -> PhoneAccountTheme {
                 val next=DialRules.saved(lines,chosen,label)
                 PhoneSaveNumberPage(chosen,label,lines.any{it.number==chosen},lines.size>=DialRules.capacity&&lines.none{it.number==chosen},
                     busy,warning,onName={label=it;warning=""},onSave={if(next!=null)persist(next)},
                     canSave=next!=null&&readable,onBack=::cancelSave,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
             }
+            toolsPage in setOf("menu","account","my-card","permissions","privacy","appearance","account-info")->PhoneAccountTheme {
+            when{
             toolsPage=="menu" -> PhoneMenuPage(readiness,::closeTool,onOpen={destination->
                 when(destination){
                     "contacts"->goTo(1)
@@ -925,6 +927,9 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
             toolsPage=="appearance" -> PhoneAppearancePage(interaction,interactionReady,interactionBusy||resetBusy,warning,
                 ::changeInteraction,{pushTool(it)},::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
             toolsPage=="account-info" -> PhoneAccountInfoPage(::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
+            else->Unit
+            }
+            }
             toolsPage in setOf("settings","recordings","forwarding","wifi","quick","sounds","accessibility","spam-settings","about","diagnostics","advanced","sim-network","sip","blocked-settings")->PhoneSettingsTheme(toolsPage){
                 when {
                     toolsPage=="settings"->PhoneSettings(readiness,availableLines,localProfile,

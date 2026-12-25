@@ -45,14 +45,14 @@ internal val phoneSettingEntries=listOf(
     PhoneSettingEntry("SECURITY & SPAM","spam-settings","Caller ID & Spam Protection","Local flags and supported system blocking","shield"),
     PhoneSettingEntry("SECURITY & SPAM","blocked","Blocked Numbers","Manage the supported Android blocklist","block"),
     PhoneSettingEntry("SECURITY & SPAM","recordings","Call Recording","Recording and storage availability","mic"),
-    PhoneSettingEntry("PHONE SETUP","permissions","Default Phone & Permissions","System role, history access and notifications","phone"),
-    PhoneSettingEntry("PHONE SETUP","privacy","Privacy & Local Data","On-device preferences and optional exports","shield"),
-    PhoneSettingEntry("SOUNDS & INTERFACE","appearance","Appearance & Views","Active theme and keypad size","palette"),
     PhoneSettingEntry("SOUNDS & INTERFACE","sounds","Sounds & Vibration","Ringtone, keypad tones, haptic feedback","bell"),
     PhoneSettingEntry("SOUNDS & INTERFACE","accessibility","Accessibility","Dialpad accessibility and system hearing options","accessibility"),
     PhoneSettingEntry("SOUNDS & INTERFACE","quick","Quick Responses & Gestures","Edit quick text replies and incoming gestures","palette"),
     PhoneSettingEntry("ABOUT","about","About Grapsee Phone","Version and capabilities","info"),
-    PhoneSettingEntry("ABOUT","advanced","Advanced / Diagnostics","Phone role, permissions and local app status","gear")
+    PhoneSettingEntry("ABOUT","advanced","Advanced / Diagnostics","Phone role, permissions and local app status","gear"),
+    PhoneSettingEntry("ACCOUNT & LOCAL DATA","permissions","Default Phone & Permissions","System role, history access and notifications","phone"),
+    PhoneSettingEntry("ACCOUNT & LOCAL DATA","privacy","Privacy & Local Data","On-device preferences and optional exports","shield"),
+    PhoneSettingEntry("ACCOUNT & LOCAL DATA","appearance","Appearance & Views","Active theme and keypad size","palette")
 )
 internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
     phoneSettingEntries.filter { query.trim().let{q->q.isEmpty()||it.title.contains(q,true)||it.summary.contains(q,true)||it.section.contains(q,true)} }

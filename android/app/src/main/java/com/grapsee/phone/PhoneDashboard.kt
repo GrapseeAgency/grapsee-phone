@@ -77,6 +77,18 @@ internal fun measuredSettingsPalette(base:PhonePalette,route:String,dark:Boolean
     CompositionLocalProvider(LocalPhonePaletteOverride provides measured){PhoneTheme(content)}
 }
 
+/** Calendar Account reference: sampled 672x1456 paper #FAF9F5, card
+ * #FEFDF9 and CTA #2760ED. The dark variant inherits Home exactly. */
+internal fun measuredAccountPalette(base:PhonePalette,dark:Boolean):PhonePalette =
+    if(dark)base else base.copy(page=Color(0xFFFAF9F5),card=Color(0xFFFEFDF9),
+        chip=Color(0xFFF3F1EB),border=Color(0xFFDDD8CE),accent=Color(0xFF2760ED))
+
+@Composable internal fun PhoneAccountTheme(content:@Composable ()->Unit){
+    val base=phonePalette()
+    val measured=measuredAccountPalette(base,isSystemInDarkTheme())
+    CompositionLocalProvider(LocalPhonePaletteOverride provides measured){PhoneTheme(content)}
+}
+
 @Composable internal fun PhoneTheme(content: @Composable () -> Unit) {
     val p = phonePalette()
     val dark = isSystemInDarkTheme()

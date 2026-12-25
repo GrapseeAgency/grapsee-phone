@@ -166,26 +166,39 @@ import androidx.compose.ui.unit.sp
     }
     fun back(){if(busy)return;if(changed)discard=true else onBack()}
     BackHandler { back() }
-    AccountFrame("Edit My Card",::back,modifier,"phone-my-card-page"){
-        AccountCard {
-            Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                Text("Local My Card",color=p.ink,fontSize=16.sp,fontWeight=FontWeight.SemiBold)
-                Text("Optional. This information stays here and does not create an account, change your SIM or sync contacts.",fontSize=12.sp,lineHeight=17.sp,color=p.muted)
-                OutlinedTextField(name,{name=it.take(80);editingStarted=true;savedNotice=false},
-                    enabled=ready&&!busy,label={Text("Name")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("my-card-name"))
-                OutlinedTextField(email,{email=it.take(254);editingStarted=true;savedNotice=false},
-                    enabled=ready&&!busy,label={Text("Email (optional)")},singleLine=true,
-                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),modifier=Modifier.fillMaxWidth().testTag("my-card-email"))
-                if(!ready)Text("Local profile could not be loaded. Reopen Phone before editing.",color=p.danger,fontSize=12.sp)
-                if(ready&&candidate==null)Text("Use a name up to 40 characters and a valid optional email address.",color=p.danger,fontSize=12.sp)
-                if(warning.isNotBlank())Text(warning,color=p.danger,fontSize=12.sp,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
-                if(savedNotice)Text("My Card saved on this device.",color=p.accent,fontSize=12.sp,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
-                AccountPrimary(if(busy)"Saving…" else "Save", "Save only to this device",
-                    ready&&!busy&&!pendingSave&&changed&&candidate!=null,{candidate?.let{pendingSave=true;onSave(it)}},"my-card-save")
-                TextButton(onClick=::back,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Cancel")}
+    AccountFrame("Edit My Card",::back,modifier,"phone-my-card-page",footer={
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(3.dp)){
+            AccountPrimary(if(busy)"Saving…" else "Save","Save only to this device",
+                ready&&!busy&&!pendingSave&&changed&&candidate!=null,{candidate?.let{pendingSave=true;onSave(it)}},"my-card-save")
+            Box(Modifier.fillMaxWidth().heightIn(min=44.dp).clickable(enabled=!busy,role=Role.Button,onClick=::back),contentAlignment=Alignment.Center){
+                Text("Cancel",fontSize=12.sp,lineHeight=16.sp,color=p.muted,fontWeight=FontWeight.Medium)
             }
         }
-        AccountFooter("No connection to GrapMail, device contacts, or other apps is made by editing My Card.")
+    }){
+        AccountCard {
+            Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(p.badge),contentAlignment=Alignment.Center){
+                    PhoneSettingGlyph("person",p.accent,Modifier.size(23.dp))
+                }
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    Text(profile.name.ifBlank{"Local My Card"},color=p.ink,fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold)
+                    Text("On this device · Optional",fontSize=11.sp,lineHeight=15.sp,color=p.muted)
+                }
+            }
+        }
+        AccountSection("PROFILE DETAILS"){
+            Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                PhoneTactileField(name,{name=it.take(80);editingStarted=true;savedNotice=false},"Name","Enter your name",
+                    enabled=ready&&!busy,modifier=Modifier.fillMaxWidth().testTag("my-card-name"))
+                PhoneTactileField(email,{email=it.take(254);editingStarted=true;savedNotice=false},"Email (optional)","Enter an optional email",
+                    enabled=ready&&!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),modifier=Modifier.fillMaxWidth().testTag("my-card-email"))
+                if(!ready)Text("Local profile could not be loaded. Reopen Phone before editing.",color=p.danger,fontSize=12.sp,modifier=Modifier.padding(7.dp))
+                if(ready&&candidate==null)Text("Use a name up to 40 characters and a valid optional email address.",color=p.danger,fontSize=12.sp,modifier=Modifier.padding(7.dp))
+                if(warning.isNotBlank())Text(warning,color=p.danger,fontSize=12.sp,modifier=Modifier.padding(7.dp).semantics{liveRegion=LiveRegionMode.Polite})
+                if(savedNotice)Text("My Card saved on this device.",color=p.accent,fontSize=12.sp,modifier=Modifier.padding(7.dp).semantics{liveRegion=LiveRegionMode.Polite})
+            }
+        }
+        AccountFooter("This local name and email do not create an account, change your SIM or connect to device contacts.")
     }
     if(discard)PhoneSheet(onDismissRequest={discard=false},title={Text("Discard unsaved changes?")},
         text={Text("Your previously saved local profile will stay unchanged.")},
@@ -301,15 +314,28 @@ import androidx.compose.ui.unit.sp
     onName:(String)->Unit,onSave:()->Unit,canSave:Boolean,onBack:()->Unit,modifier:Modifier=Modifier){
     val p=phonePalette()
     BackHandler { if(!busy)onBack() }
-    AccountFrame(if(exists)"Edit saved number" else "Save number",onBack,modifier,"phone-save-number-page"){
+    AccountFrame(if(exists)"Edit saved number" else "Save number",onBack,modifier,"phone-save-number-page",footer={
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(3.dp)){
+            AccountPrimary(if(busy)"Saving…" else "Save","Save to Grapsee Phone only",canSave&&!busy,onSave,"saved-number-save")
+            TextButton(onClick=onBack,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Cancel")}
+        }
+    }){
         AccountCard{
-            Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                Text(number,color=p.ink,fontSize=18.sp,lineHeight=23.sp,fontWeight=FontWeight.SemiBold)
-                OutlinedTextField(name,onName,label={Text("Name")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth().testTag("saved-number-name"))
-                Text(if(full)"Your list is full. Remove a number first." else "Up to 40 characters. Saving again updates the name.",fontSize=12.sp,color=p.muted)
-                if(warning.isNotBlank())Text(warning,color=p.danger,fontSize=12.sp,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
-                AccountPrimary(if(busy)"Saving…" else "Save","Save to Grapsee Phone only",canSave&&!busy,onSave,"saved-number-save")
-                TextButton(onClick=onBack,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Cancel")}
+            Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(p.badge),contentAlignment=Alignment.Center){
+                    PhoneSettingGlyph("phone",p.accent,Modifier.size(23.dp))
+                }
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    Text(number,color=p.ink,fontSize=18.sp,lineHeight=23.sp,fontWeight=FontWeight.SemiBold)
+                    Text("Saved in Phone · Local only",color=p.muted,fontSize=11.sp,lineHeight=15.sp)
+                }
+            }
+        }
+        AccountSection("CONTACT NAME"){
+            Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                PhoneTactileField(name,onName,"Name","Enter a contact name",enabled=!busy,modifier=Modifier.fillMaxWidth().testTag("saved-number-name"))
+                Text(if(full)"Your list is full. Remove a number first." else "Up to 40 characters. Saving again updates the name.",fontSize=12.sp,color=p.muted,modifier=Modifier.padding(horizontal=7.dp))
+                if(warning.isNotBlank())Text(warning,color=p.danger,fontSize=12.sp,modifier=Modifier.padding(horizontal=7.dp).semantics{liveRegion=LiveRegionMode.Polite})
             }
         }
         AccountFooter("No device contact is created, shared or synchronized by saving a number here.")
@@ -317,7 +343,7 @@ import androidx.compose.ui.unit.sp
 }
 
 @Composable private fun AccountFrame(title:String,onBack:()->Unit,modifier:Modifier,tag:String,help:(()->Unit)?=null,
-    content:@Composable ColumnScope.()->Unit){
+    footer:(@Composable ()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
     val p=phonePalette()
     Column(modifier.fillMaxSize().background(p.page).testTag(tag)){
         Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
@@ -333,6 +359,12 @@ import androidx.compose.ui.unit.sp
         Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.TopCenter){
             Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=13.dp),
                 verticalArrangement=Arrangement.spacedBy(15.dp),content=content)
+        }
+        if(footer!=null){
+            HorizontalDivider(thickness=.7.dp,color=p.border)
+            Box(Modifier.fillMaxWidth().background(p.page).padding(horizontal=12.dp,vertical=8.dp),contentAlignment=Alignment.Center){
+                Column(Modifier.widthIn(max=560.dp).fillMaxWidth()){footer()}
+            }
         }
     }
 }
@@ -358,15 +390,17 @@ private val accountShape=RoundedCornerShape(12.dp)
     BoxWithConstraints(row.heightIn(min=48.dp).padding(horizontal=10.dp,vertical=6.dp)){
         val wide=maxWidth>=305.dp&&LocalDensity.current.fontScale<=1.15f
         val trail=maxWidth*.37f
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-            PhoneSettingGlyph(icon,p.muted,Modifier.size(16.dp))
+        Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            PhoneSettingGlyph(icon,p.ink.copy(alpha=.85f),Modifier.padding(top=1.dp).size(16.dp))
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                Text(title,color=p.ink,fontSize=12.8.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold)
+                if(wide)Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    Text(title,Modifier.weight(1f),color=p.ink,fontSize=12.8.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold)
+                    Text(value,Modifier.widthIn(max=trail),color=p.muted,fontSize=11.5.sp,lineHeight=15.sp,textAlign=TextAlign.End)
+                }else Text(title,color=p.ink,fontSize=12.8.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold)
                 if(subtitle!=null)Text(subtitle,color=p.muted,fontSize=11.sp,lineHeight=15.sp)
                 if(!wide)Text(value,color=if(action!=null)p.accent else p.muted,fontSize=11.sp,lineHeight=15.sp)
             }
-            if(wide)Text(value,Modifier.widthIn(max=trail),color=p.muted,fontSize=11.5.sp,lineHeight=15.sp,textAlign=TextAlign.End)
-            if(action!=null)PhoneSettingGlyph("chevron",p.muted,Modifier.size(12.dp))
+            if(action!=null)PhoneSettingGlyph("chevron",p.muted,Modifier.padding(top=2.dp).size(12.dp))
         }
     }
     if(!last)HorizontalDivider(Modifier.padding(start=10.dp),thickness=.55.dp,color=p.border)
