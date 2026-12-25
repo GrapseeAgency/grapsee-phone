@@ -46,7 +46,8 @@ import androidx.compose.ui.unit.sp
     val p=phonePalette()
     var panel by remember{mutableStateOf("")}
     val route=routingLabel.trim().ifBlank{"Android-managed calling line"}
-    Column(modifier.fillMaxSize().background(p.page)) {
+    val workflowPage=panel.isNotBlank()&&panel!="About SIP Calling"
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)) {
         Row(Modifier.fillMaxWidth().heightIn(min=72.dp).padding(start=5.dp,end=6.dp,top=6.dp),
             verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.width(45.dp),contentAlignment=Alignment.CenterStart) { PhoneListButton("back","Back",onBack) }
@@ -118,7 +119,7 @@ import androidx.compose.ui.unit.sp
             }
         }
     }
-    if(panel.isNotBlank())PhoneSheet(onDismissRequest={panel=""},title={Text(panel)},text={
+    if(panel.isNotBlank())PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,onDismissRequest={panel=""},title={Text(panel)},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(when(panel) {
                 "Add SIP Account","SIP accounts"->"This app does not yet implement a SIP client, registration service or credential store. No account or password has been requested, saved or transmitted."

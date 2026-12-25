@@ -52,6 +52,15 @@ assert 'PhoneRole.placeReviewedCall(this,number)' in android and 'rolePicker.lau
 assert 'PhoneKeypad(' in android and 'PhoneHistoryDetail(' in android and 'PhoneFavorites(' in android
 assert all(entry in android for entry in ('PhoneContacts(', 'PhoneContactDetail(', 'PhoneRecentCalls(', 'PhoneSearch('))
 assert 'ContactMetaStore(applicationContext)' in android
+# Account is an actual route, never the old avatar sheet. Substantial forms use
+# native page navigation; call confirmation and live Telecom source stay separate.
+assert 'onAccount={openTool("account")}' in android and 'PhoneAccountPage(' in android
+assert all(name in android for name in ('PhoneMyCardPage(', 'PhonePermissionPage(', 'PhonePrivacyPage(', 'PhoneAppearancePage(', 'PhoneSaveNumberPage('))
+assert 'pageStates.SaveableStateProvider(visibleKey)' in android and 'PhoneWorkflowSurface(' in data('android/app/src/main/java/com/grapsee/phone/PhoneWorkflowSurface.kt')
+assert 'panel="profile"' not in dashboard
+assert 'openProfile: { toolPath = [.account] }' in ios and 'private var accountPage: some View' in ios
+assert '.sheet(isPresented:$editing)' not in ios
+
 assert 'Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI' in android
 assert 'Intent.ACTION_SENDTO,Uri.fromParts("mailto",email,null)' in android
 assert 'Intent.createChooser(send,"Share contact")' in android

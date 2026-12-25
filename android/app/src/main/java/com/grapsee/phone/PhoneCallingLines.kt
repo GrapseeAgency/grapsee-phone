@@ -45,7 +45,8 @@ import androidx.compose.ui.unit.sp
     var selected by rememberSaveable{mutableStateOf("")}
     val exceptions=saved.filter{!metadata[it.number]?.preferredLineKey.isNullOrBlank()}
     fun label(key:String,empty:String="Ask every time")=if(key.isBlank())empty else accounts[key]?.label ?: "Unavailable line"
-    Column(modifier.fillMaxSize().background(p.page)){
+    val workflowPage=panel in setOf("work","add","edit")
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         Row(Modifier.fillMaxWidth().heightIn(min=64.dp).padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically) {
             RoutingIcon("back","Back",onBack)
             Text("SIM & Calling Line",Modifier.weight(1f).padding(start=6.dp,end=3.dp),fontSize=17.sp,lineHeight=21.sp,color=p.ink,fontWeight=FontWeight.Medium)
@@ -132,7 +133,7 @@ import androidx.compose.ui.unit.sp
             }
         }
     }
-    if(panel.isNotBlank()) PhoneSheet(
+    if(panel.isNotBlank()) PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,
         onDismissRequest={panel=""},
         title={Text(when(panel){"work"->"Work calling line";"add"->"Select saved contact";"edit"->saved.find{it.number==selected}?.name ?: "Contact routing";"info"->"About calling accounts";"reset"->"Reset routing preferences?";else->"Calling line options"})},
         text={

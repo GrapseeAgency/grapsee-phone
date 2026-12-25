@@ -49,7 +49,8 @@ internal fun simNetworkDefaultLabel(routing:PhoneRoutingState,labels:Map<String,
     fun openSettings(){
         notice=if(openPublicPhoneSettings(context))"" else "Android network Settings is unavailable on this device."
     }
-    Column(modifier.fillMaxSize().background(p.page)){
+    val workflowPage=panel.isNotBlank()&&panel !in setOf("About SIM & Network","SIM & Network options")
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         Row(Modifier.fillMaxWidth().heightIn(min=63.dp).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
             SimNetworkIconButton("back","Back",onBack)
             Text("SIM & Network",Modifier.weight(1f).padding(start=6.dp,end=3.dp),color=p.ink,fontSize=16.5.sp,lineHeight=21.sp,fontWeight=FontWeight.Medium)
@@ -94,7 +95,7 @@ internal fun simNetworkDefaultLabel(routing:PhoneRoutingState,labels:Map<String,
             }
         }
     }
-    if(panel.isNotBlank()) PhoneSheet(
+    if(panel.isNotBlank()) PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,
         onDismissRequest={panel=""},
         title={Text(panel)},
         text={

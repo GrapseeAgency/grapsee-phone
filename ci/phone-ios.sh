@@ -91,10 +91,10 @@ if xcodebuild -project "$repo/ios/GrapseePhone.xcodeproj" -scheme GrapseePhone \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test >"$visual/test.log" 2>&1; then
   if xcrun xcresulttool export attachments --path "$work/PhoneVisual.xcresult" --output-path "$visual/screenshots" >>"$visual/test.log" 2>&1; then
     count=$(find "$visual/screenshots" -type f -iname '*.png' | wc -l | tr -d ' ')
-    if [[ "$count" -ge 22 ]]; then
+    if [[ "$count" -ge 27 ]]; then
       printf 'PASS: %s iPhone capability-screen attachments; system cellular call surfaces remain unavailable.\n' "$count" > "$visual/status.txt"
     else
-      printf 'INCOMPLETE: expected at least 22 native screenshot attachments, got %s.\n' "$count" > "$visual/status.txt"
+      printf 'INCOMPLETE: expected at least 27 native screenshot attachments, got %s.\n' "$count" > "$visual/status.txt"
     fi
   else
     printf 'INCOMPLETE: simulator test succeeded but screenshot export unavailable.\n' > "$visual/status.txt"
@@ -103,3 +103,26 @@ else
   printf 'FAILED: optional simulator screenshot navigation did not pass.\n' > "$visual/status.txt"
 fi
 cat "$visual/status.txt"
+
+# Verify the same account route on the disposable simulator in actual system
+# dark appearance, with largest text requested by the isolated test. This is
+# optional visual evidence only; no permission or real call changes.
+printf 'NOT RUN: checking disposable simulator appearance
+' > "$visual/dark-status.txt"
+if xcrun simctl ui "$phone" appearance dark >/dev/null 2>&1 &&
+   xcrun simctl ui "$phone" appearance | grep -qi dark; then
+  if xcodebuild -project "$repo/ios/GrapseePhone.xcodeproj" -scheme GrapseePhone \
+    -configuration Debug -destination "$destination" -parallel-testing-enabled NO \
+    -only-testing:GrapseePhoneUITests/VisualReferenceTests/testAccountLargeDynamicTypeKeepsPrivacyReachable \
+    -derivedDataPath "$work/app" -resultBundlePath "$work/PhoneDark.xcresult" \
+    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test >"$visual/dark-test.log" 2>&1 &&
+    xcrun xcresulttool export attachments --path "$work/PhoneDark.xcresult" --output-path "$visual/screenshots-dark" >>"$visual/dark-test.log" 2>&1 &&
+    find "$visual/screenshots-dark" -type f -iname '*.png' | grep -q .; then
+    printf 'PASS: system-dark simulator account navigation and screenshot.\n' > "$visual/dark-status.txt"
+  else
+    printf 'INCOMPLETE: dark account navigation or attachment capture did not pass.\n' > "$visual/dark-status.txt"
+  fi
+else
+  printf 'SKIPPED: simulator system appearance control unavailable.\n' > "$visual/dark-status.txt"
+fi
+cat "$visual/dark-status.txt"

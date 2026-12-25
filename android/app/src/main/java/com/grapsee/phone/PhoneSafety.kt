@@ -85,6 +85,9 @@ import kotlinx.coroutines.withContext
         while(true){delay(2000);reload()}
     }
     fun openAdd(){if(ready){draft="";panel="add"}else panel="help"}
+    val workflowPage=panel=="add"
+    val reviewingAdd=panel=="confirm"
+    if(!workflowPage&&!reviewingAdd){
     if(settingsStyle)BlockedSettingsSurface(
         rows,ready,loading,saved,query,searching,notice,
         onBack,{openAdd()},{panel="options"},{query=it.take(100)},{searching=false;query=""},
@@ -145,8 +148,12 @@ import kotlinx.coroutines.withContext
             Text("Android manages number blocking for calls and messages. Emergency protection stays under system control.",Modifier.weight(1f),fontSize=10.sp,lineHeight=13.sp,color=p.ink)
         }}}
     }
-    if(panel.isNotBlank())PhoneSheet(
-        onDismissRequest={if(!busy)panel=""},title={Text(when(panel){"add"->"Add a blocked number";"confirm"->"Block this number?";"remove"->"Unblock number?";"options"->"Blocked numbers";else->"About blocking"})},
+    }
+    if(reviewingAdd) PhoneWorkflowSurface(fullPage=true,modifier=modifier,onDismissRequest={if(!busy)panel="add"},
+        title={Text("Add a blocked number")},text={Text("Review the exact number: "+(BlockNumberRules.normalized(draft)?:""))},
+        confirmButton={TextButton(enabled=false,onClick={}){Text("Review")}})
+    if(panel.isNotBlank())PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,
+        onDismissRequest={if(!busy)panel=if(panel=="confirm")"add" else ""},title={Text(when(panel){"add"->"Add a blocked number";"confirm"->"Block this number?";"remove"->"Unblock number?";"options"->"Blocked numbers";else->"About blocking"})},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             when(panel){
                 "add"->{OutlinedTextField(draft,{draft=it.take(80)},singleLine=true,label={Text("Phone number")},enabled=!busy)
@@ -179,7 +186,7 @@ import kotlinx.coroutines.withContext
                 else->panel=""
             }
         }){Text(when(panel){"add"->"Review";"confirm"->"Block";"remove"->"Unblock";else->"Close"})}},
-        dismissButton={if(panel!="help")TextButton(enabled=!busy,onClick={panel=""}){Text("Cancel")}}
+        dismissButton={if(panel!="help")TextButton(enabled=!busy,onClick={panel=if(panel=="confirm")"add" else ""}){Text("Cancel")}}
     )
 }
 
@@ -277,7 +284,8 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(store){withContext(Dispatchers.IO){runCatching{store.read()}}.onSuccess{flags=it;loaded=true}.onFailure{notice="Local flags unavailable."}}
     val realFlags=history.orEmpty().filter{it.spam&&DialRules.normalize(it.number)==it.number}.map{it.number}.distinct()
     val numbers=(flags.keys.sortedByDescending{flags[it]}+realFlags).distinct()
-    Column(modifier.fillMaxSize().background(p.page)){
+    val workflowPage=panel=="report"
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         SafetyHeader("Caller ID & Spam",onBack,"shield",{onOpenBlocked("")},{panel="info"})
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
             SafetyCard{
@@ -323,7 +331,7 @@ import kotlinx.coroutines.withContext
             Row(Modifier.padding(top=7.dp,bottom=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){PhoneGlyph("check",p.muted,Modifier.size(15.dp));Text("Privacy: Your manual flags stay local on this device. No reports, numbers, contacts or messages are transmitted.",Modifier.weight(1f),fontSize=10.sp,lineHeight=13.sp,color=p.muted)}
         }
     }
-    if(panel.isNotBlank())PhoneSheet(onDismissRequest={if(!busy)panel=""},title={Text(when(panel){"report"->"Mark a number locally";"remove"->"Remove local flag?";else->"About Caller ID & Spam"})},
+    if(panel.isNotBlank())PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,onDismissRequest={if(!busy)panel=""},title={Text(when(panel){"report"->"Mark a number locally";"remove"->"Remove local flag?";else->"About Caller ID & Spam"})},
         text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
             when(panel){
                 "report"->{OutlinedTextField(draft,{draft=it.take(80)},singleLine=true,label={Text("Number")},enabled=!busy);Text("This is your own unverified local label. No external report is sent and the number will not be blocked automatically.")}

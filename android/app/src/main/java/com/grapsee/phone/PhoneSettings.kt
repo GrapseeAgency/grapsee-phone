@@ -45,6 +45,9 @@ internal val phoneSettingEntries=listOf(
     PhoneSettingEntry("SECURITY & SPAM","spam-settings","Caller ID & Spam Protection","Local flags and supported system blocking","shield"),
     PhoneSettingEntry("SECURITY & SPAM","blocked","Blocked Numbers","Manage the supported Android blocklist","block"),
     PhoneSettingEntry("SECURITY & SPAM","recordings","Call Recording","Recording and storage availability","mic"),
+    PhoneSettingEntry("PHONE SETUP","permissions","Default Phone & Permissions","System role, history access and notifications","phone"),
+    PhoneSettingEntry("PHONE SETUP","privacy","Privacy & Local Data","On-device preferences and optional exports","shield"),
+    PhoneSettingEntry("SOUNDS & INTERFACE","appearance","Appearance & Views","Active theme and keypad size","palette"),
     PhoneSettingEntry("SOUNDS & INTERFACE","sounds","Sounds & Vibration","Ringtone, keypad tones, haptic feedback","bell"),
     PhoneSettingEntry("SOUNDS & INTERFACE","accessibility","Accessibility","Dialpad accessibility and system hearing options","accessibility"),
     PhoneSettingEntry("SOUNDS & INTERFACE","quick","Quick Responses & Gestures","Edit quick text replies and incoming gestures","palette"),
@@ -59,7 +62,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
  * OS status and navigation bars remain genuine, not reconstructed. */
 @Composable internal fun PhoneSettings(
     readiness:DialerReadiness?,lines:List<AvailableLine>,profile:LocalPhoneProfile,
-    onOpen:(String)->Unit,onMyCard:()->Unit,onBack:()->Unit,modifier:Modifier=Modifier,linesUnavailable:Boolean=false
+    onOpen:(String)->Unit,onBack:()->Unit,modifier:Modifier=Modifier,linesUnavailable:Boolean=false
 ){
     val p=phonePalette()
     var search by rememberSaveable{mutableStateOf(false)}
@@ -75,7 +78,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                 label={Text("Search settings")},leadingIcon={PhoneSettingGlyph("search",p.muted,Modifier.size(19.dp))},shape=RoundedCornerShape(9.dp))
             if(query.isBlank()){
                 FeatureCard {
-                    Row(Modifier.fillMaxWidth().clickable(role=Role.Button){sheet="account"}.heightIn(min=52.dp).padding(horizontal=12.dp,vertical=8.dp),
+                    Row(Modifier.fillMaxWidth().clickable(role=Role.Button){onOpen("account")}.heightIn(min=52.dp).padding(horizontal=12.dp,vertical=8.dp),
                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                         Box(Modifier.size(28.dp).clip(CircleShape).background(p.chip).border(0.6.dp,p.border,CircleShape),contentAlignment=Alignment.Center){
                             if(profile.name.isNotBlank())Text(profile.name.take(1).uppercase(),fontSize=16.sp,color=p.ink)
@@ -90,6 +93,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                             },color=p.ink,fontSize=12.5.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
                             Text(if(profile.name.isNotBlank())"${profile.name} · Local My Card" else "Local profile · Not synchronized",fontSize=10.5.sp,lineHeight=14.sp,color=p.muted)
                         }
+                        PhoneSettingGlyph("chevron",p.muted,Modifier.size(12.dp))
                     }
                 }
             }
@@ -109,16 +113,9 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                 modifier=Modifier.fillMaxWidth().padding(bottom=5.dp),textAlign=TextAlign.Center)
         }
     }
-    if(sheet.isNotEmpty())PhoneSheet(onDismissRequest={sheet=""},title={Text(if(sheet=="account")"Phone Account" else "Phone Settings")},
-        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            if(sheet=="account"){
-                Text("Your local My Card and saved numbers do not require an account. Grapsee Phone has no account synchronization.")
-                Text(if(readiness?.isDefault==true)"Grapsee is your default Phone app." else "Choose Grapsee as your default Phone app in Android if you want supported system calls.")
-                TextButton(onClick={sheet="";onMyCard()}){Text("Open local My Card")}
-                TextButton(onClick={sheet="";onOpen("diagnostics")}){Text("Phone role & permissions")}
-                TextButton(onClick={sheet="";onOpen("sim-network")}){Text("SIM & Network")}
-            }else Text("Calling, network and accessibility options are supplied by Grapsee or Android where supported. System/carrier-controlled features are clearly marked. No setting is changed simply by opening this page.")
-        }},confirmButton={TextButton(onClick={sheet=""}){Text("Close")}})
+    if(sheet=="help")PhoneSheet(onDismissRequest={sheet=""},title={Text("Phone Settings")},
+        text={Text("Calling, network and accessibility options are supplied by Grapsee or Android where supported. System and carrier controlled features are clearly marked. No setting changes simply by opening this page.")},
+        confirmButton={TextButton(onClick={sheet=""}){Text("Close")}})
 }
 
 @Composable internal fun PhoneRecordings(onBack:()->Unit,onHistory:()->Unit,modifier:Modifier=Modifier){
@@ -334,7 +331,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
         Text(title,Modifier.weight(1f),fontSize=13.sp,fontWeight=FontWeight.Medium,color=p.ink);Text(value,Modifier.weight(1f),fontSize=11.sp,textAlign=TextAlign.End,color=p.muted)
     }
 }
-@Composable private fun PhoneSettingGlyph(name:String,color:Color,modifier:Modifier=Modifier.size(20.dp)){
+@Composable internal fun PhoneSettingGlyph(name:String,color:Color,modifier:Modifier=Modifier.size(20.dp)){
     if(name !in setOf("sim","forward","wifi","shield","bell","accessibility","palette","gear","play","help","speaker","block")){
         PhoneGlyph(name,color,modifier);return
     }

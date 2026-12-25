@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -441,7 +442,9 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     var toolsPage by rememberSaveable { mutableStateOf("") }
     var toolsTrail by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var toolsTrailNumbers by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var profileRequest by rememberSaveable { mutableIntStateOf(0) }
+    var toolsTrailDetails by rememberSaveable { mutableStateOf(arrayListOf<Boolean>()) }
+    var inWorkflow by remember {mutableStateOf(false)}
+    val pageStates=rememberSaveableStateHolder()
     var interaction by remember { mutableStateOf(PhoneInteractionState()) }
     var interactionReady by remember { mutableStateOf(interactionStore==null) }
     var interactionBusy by remember { mutableStateOf(false) }
@@ -560,8 +563,8 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
             showingRecents=false
             showingSearch=false
             showingFavorites=false
-            toolsPage="";toolsTrail=arrayListOf();toolsTrailNumbers=arrayListOf();voicemailDetail=false;selectedLine=null;selectedLineExplicit=false
-            addingFavorite=false;profileRequest=0
+            toolsPage="";toolsTrail=arrayListOf();toolsTrailNumbers=arrayListOf();toolsTrailDetails=arrayListOf();voicemailDetail=false;selectedLine=null;selectedLineExplicit=false
+            addingFavorite=false;inWorkflow=false
             tab=2
             dialog=""
             draftFeedback=null
@@ -715,12 +718,13 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     val palette=phonePalette()
     fun goTo(i:Int) {
         focusManager.clearFocus(force=true)
+        inWorkflow=false
         detailNumber=null
         contactNumber=null
         showingFavorites=false
         showingRecents=false
         showingSearch=false
-        toolsPage="";toolsTrail=arrayListOf();toolsTrailNumbers=arrayListOf();voicemailDetail=false;safetyNumber=""
+        toolsPage="";toolsTrail=arrayListOf();toolsTrailNumbers=arrayListOf();toolsTrailDetails=arrayListOf();voicemailDetail=false;safetyNumber=""
         if(i!=2) addingFavorite=false
         tab=i
         warning=""
@@ -731,23 +735,45 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         // Tool sheets/pages are a layer over the invoking screen; closing them returns
         // to the actual contact/detail/recents/keypad context instead of losing it.
         focusManager.clearFocus(force=true)
-        toolsTrail=arrayListOf();toolsTrailNumbers=arrayListOf()
+        toolsTrail=arrayListOf();toolsTrailNumbers=arrayListOf();toolsTrailDetails=arrayListOf()
+        inWorkflow=false
+        pageStates.removeState("tool:$page")
         toolsPage=page;voicemailDetail=false
         safetyNumber=initial;warning=""
     }
     fun pushTool(page:String,initial:String=""){
         if(toolsPage.isBlank()){openTool(page,initial);return}
         if(page==toolsPage)return
+        // A link back to an existing parent returns to that route rather than making
+        // an Account→Settings→Account loop.
+        val existing=toolsTrail.lastIndexOf(page)
+        if(existing>=0){
+            pageStates.removeState("tool:$toolsPage")
+            for(p in toolsTrail.drop(existing+1))pageStates.removeState("tool:$p")
+            toolsPage=page;safetyNumber=toolsTrailNumbers.getOrNull(existing).orEmpty()
+            toolsTrail=ArrayList(toolsTrail.take(existing))
+            toolsTrailNumbers=ArrayList(toolsTrailNumbers.take(existing))
+            voicemailDetail=toolsTrailDetails.getOrNull(existing)?:false
+            toolsTrailDetails=ArrayList(toolsTrailDetails.take(existing))
+            inWorkflow=false;warning="";return
+        }
+        pageStates.removeState("tool:$page")
+        inWorkflow=false
         toolsTrail=ArrayList(toolsTrail+toolsPage)
         toolsTrailNumbers=ArrayList(toolsTrailNumbers+safetyNumber)
+        toolsTrailDetails=ArrayList(toolsTrailDetails+voicemailDetail)
         toolsPage=page;voicemailDetail=false;safetyNumber=initial;warning=""
     }
     fun closeTool(){
+        pageStates.removeState("tool:$toolsPage")
+        inWorkflow=false
         toolsPage=toolsTrail.lastOrNull().orEmpty()
         toolsTrail=ArrayList(toolsTrail.dropLast(1))
         safetyNumber=toolsTrailNumbers.lastOrNull().orEmpty()
         toolsTrailNumbers=ArrayList(toolsTrailNumbers.dropLast(1))
-        voicemailDetail=false;warning=""
+        voicemailDetail=toolsTrailDetails.lastOrNull()?:false
+        toolsTrailDetails=ArrayList(toolsTrailDetails.dropLast(1))
+        warning=""
     }
     fun review(value:String=number,account:PhoneAccountHandle?=null,primary:String?=null) {
         val safe=DialRules.normalize(value)?:return
@@ -797,15 +823,20 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         persist(lines.filterNot{it.number==value})
     }
     fun openContact(value:String) {
-        if(lines.any{it.number==value}) contactNumber=value
+        if(lines.any{it.number==value}){
+            pageStates.removeState("contact-detail");contactNumber=value
+        }
     }
     fun openHistory(value:String) {
-        if(nativeCalls.orEmpty().any{it.number==value && DialRules.normalize(it.number)==it.number}) detailNumber=value
+        if(nativeCalls.orEmpty().any{it.number==value && DialRules.normalize(it.number)==it.number}){
+            pageStates.removeState("history-detail");detailNumber=value
+        }
     }
     fun openRecents() {
         goTo(0);showingRecents=true
     }
     fun openSearch(query:String="",filter:Int=0) {
+        pageStates.removeState("search")
         initialQuery=query.take(256)
         initialSearchFilter=filter
         showingSearch=true
@@ -814,8 +845,9 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     fun saveNumber(value:String=number) {
         val safe=DialRules.normalize(value)?:return
         if(!readable || busy) return
-        if(tab!=2) goTo(2)
-        number=value
+        focusManager.clearFocus(force=true)
+        // A save editor is a child of its invoking screen. Do not replace an unrelated
+        // keypad draft when saving from history or a contact.
         chosen=safe
         label=lines.find{it.number==safe}?.name.orEmpty()
         dialog="save"
@@ -826,8 +858,10 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     val voicemailLine=availableLines.firstOrNull{it.handle==selectedLine} ?: availableLines.firstOrNull{it.contactKey()==routing.defaultLineKey}
         ?: availableLines.singleOrNull()
     val voicemail=voicemailLine?.voicemail?.takeIf{DialRules.normalize(it)==it}
-    BackHandler(enabled=toolsPage.isNotEmpty() || detailNumber!=null || contactNumber!=null || showingSearch || showingRecents || showingFavorites) {
+    fun cancelSave(){if(!busy){dialog="";addingFavorite=false;warning=""}}
+    BackHandler(enabled=dialog=="save" || toolsPage.isNotEmpty() || detailNumber!=null || contactNumber!=null || showingSearch || showingRecents || showingFavorites) {
         when {
+            dialog=="save"->cancelSave()
             toolsPage=="voicemail" && voicemailDetail->voicemailDetail=false
             toolsPage.isNotBlank()->closeTool()
             detailNumber!=null->detailNumber=null
@@ -841,12 +875,50 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         lines.firstOrNull{it.number==entry.number}?.let { local -> entry.copy(title=local.name,initials=local.name.take(1).uppercase(),contact=true) } ?: entry
     }
     val currentContact=lines.firstOrNull{it.number==contactNumber}
-    Scaffold(containerColor=palette.page,bottomBar={if(detailNumber==null && contactNumber==null && !showingSearch && (toolsPage.isEmpty() || toolsPage=="voicemail" && !voicemailDetail)) PhoneNavigation(tab,::goTo)}) { insets ->
+    val visibleKey=when{
+        dialog=="save"->"save-number"
+        toolsPage.isNotBlank()->"tool:$toolsPage"
+        currentDetail!=null->"history-detail"
+        currentContact!=null->"contact-detail"
+        showingSearch->"search"
+        showingRecents->"recents"
+        showingFavorites->"favorites"
+        tab==0->"home"
+        tab==2->"keypad"
+        else->"contacts"
+    }
+    Scaffold(containerColor=palette.page,topBar={
+        // Real Telecom calls are still handled by the independent InCallService activity.
+        // If a call remains active while navigating account or editors, keep the genuine
+        // return affordance available without replacing a local form or synthesizing a call.
+        if(returnToCall!=null&&(visibleKey!="home"&&visibleKey!="keypad")){
+            Surface(color=palette.card,modifier=Modifier.fillMaxWidth().statusBarsPadding().displayCutoutPadding()){
+                TextButton(onClick=returnToCall,modifier=Modifier.fillMaxWidth()) {Text("Return to call")}
+            }
+        }
+    },bottomBar={if(dialog!="save" && !inWorkflow && detailNumber==null && contactNumber==null && !showingSearch && (toolsPage.isEmpty() || toolsPage=="voicemail" && !voicemailDetail&&toolsTrail.isEmpty())) PhoneNavigation(tab,::goTo)}) { insets ->
+        pageStates.SaveableStateProvider(visibleKey) {
         when {
+            dialog=="save" -> {
+                val next=DialRules.saved(lines,chosen,label)
+                PhoneSaveNumberPage(chosen,label,lines.any{it.number==chosen},lines.size>=DialRules.capacity&&lines.none{it.number==chosen},
+                    busy,warning,onName={label=it;warning=""},onSave={if(next!=null)persist(next)},
+                    canSave=next!=null&&readable,onBack=::cancelSave,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+            }
+            toolsPage=="account" -> PhoneAccountPage(localProfile,contactsMetaReady,readiness,availableLines,
+                linesLoading||linesUnavailable,onBack=::closeTool,onOpen={pushTool(it)},modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+            toolsPage=="my-card" -> PhoneMyCardPage(localProfile,contactsMetaReady,busy,warning,
+                onSave=::saveLocalProfile,onBack=::closeTool,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+            toolsPage=="permissions" -> PhonePermissionPage(readiness,roleStatus,requestRole,requestCalling,requestHistory,stopHistory,
+                requestNotifications,requestFullScreen,requestRoleInfo,requestRoleHelp,::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
+            toolsPage=="privacy" -> PhonePrivacyPage(readiness,{pushTool(it)},::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
+            toolsPage=="appearance" -> PhoneAppearancePage(interaction,interactionReady,interactionBusy||resetBusy,warning,
+                ::changeInteraction,{pushTool(it)},::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
+            toolsPage=="account-info" -> PhoneAccountInfoPage(::closeTool,Modifier.fillMaxSize().padding(insets).imePadding())
             toolsPage in setOf("settings","recordings","forwarding","wifi","quick","sounds","accessibility","spam-settings","about","diagnostics","advanced","sim-network","sip","blocked-settings")->PhoneSettingsTheme(toolsPage){
                 when {
                     toolsPage=="settings"->PhoneSettings(readiness,availableLines,localProfile,
-                        onOpen={route->pushTool(if(route=="blocked")"blocked-settings" else route)},onMyCard={goTo(1);profileRequest++},onBack=::closeTool,
+                        onOpen={route->pushTool(if(route=="blocked")"blocked-settings" else route)},onBack=::closeTool,
                         modifier=Modifier.fillMaxSize().padding(insets).imePadding(),linesUnavailable=linesLoading||linesUnavailable)
                     toolsPage=="recordings"->PhoneRecordings(onBack=::closeTool,onHistory=::openRecents,
                         modifier=Modifier.fillMaxSize().padding(insets).imePadding())
@@ -888,7 +960,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                 detail=voicemailDetail,onDetail={voicemailDetail=it},onBack=::closeTool,
                 onCarrier={line->line.voicemail?.let{review(it,line.handle)}},onCall={contactReview(it)},onMessage=::openMessage,
                 onContact={n->if(lines.any{it.number==n}){goTo(1);openContact(n)}else saveNumber(n)},
-                onSettings={pushTool("lines")},modifier=Modifier.fillMaxSize().padding(insets).imePadding())
+                onSettings={pushTool("lines")},modifier=Modifier.fillMaxSize().padding(insets).imePadding(),onSubpageChanged={inWorkflow=it})
             toolsPage=="lines"->PhoneCallingLines(availableLines,lines,contactMeta,routing,
                 readiness?.isDefault==true && readiness.canCall,onChange=::changeRouting,onSaveMeta=::saveContactMeta,
                 onBack=::closeTool,onNetworkSettings={if(toolsTrail.lastOrNull()=="sim-network")closeTool() else pushTool("sim-network")},modifier=Modifier.fillMaxSize().padding(insets).imePadding(),
@@ -929,19 +1001,19 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                 lines=lines,state=favorites,history=nativeCalls,voicemailLabel=if(voicemail!=null) voicemailLine?.label else null,
                 onChange=::changeFavorites,onBack={showingFavorites=false},
                 onAddByDial={goTo(2);addingFavorite=true},onCall={contactReview(it)},onMessage=::openMessage,
-                modifier=Modifier.fillMaxSize().padding(insets).imePadding(),warning=warning
+                modifier=Modifier.fillMaxSize().padding(insets).imePadding(),warning=warning,onSubpageChanged={inWorkflow=it}
             )
             tab==0 -> HomeDashboard(
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),
                 lines=lines,readable=readable,warning=warning,roleStatus=roleStatus,favoriteNumbers=favorites.order,
                 readiness=readiness,requestDefault=requestRole,requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp,requestCalling=requestCalling,
-                requestHistory=requestHistory,stopHistory=stopHistory,requestNotifications=requestNotifications,
+                requestHistory=requestHistory,requestNotifications=requestNotifications,
                 requestFullScreen=requestFullScreen,nativeCalls=nativeCalls,historyLoading=historyLoading,
                 onKeypad={goTo(2)},onContacts={goTo(1)},onUseNumber={contactReview(it)},onSaveNumber={saveNumber(it)},
                 onFavorites={showingFavorites=true},onHistory=::openHistory,onRecentCalls=::openRecents,
                 onSearch={openSearch(it)},onVoicemail={openTool("voicemail")},onCallingLines={openTool("lines")},
                 onBlocked={openTool("blocked",it)},onSafety={openTool("safety",it)},onSettings={openTool("settings")},returnToCall=returnToCall,
-                onMyCard={goTo(1);profileRequest++},flaggedNumbers=flaggedNumbers
+                flaggedNumbers=flaggedNumbers,onAccount={openTool("account")}
             )
             tab==2 -> PhoneKeypad(
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),number=number,
@@ -980,8 +1052,9 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
             else -> PhoneContacts(lines=lines,favorites=favorites,metadata=contactMeta,profile=localProfile,
                 onOpen=::openContact,onCall={contactReview(it)},onAdd={goTo(2)},onProfile=::saveLocalProfile,
                 onSearch={openSearch(it,1)},onRemove=::removeSaved,onUse={goTo(2);number=it},
-                editProfileRequest=profileRequest,onProfileRequestHandled={profileRequest=0},
+                onOpenProfile={openTool("my-card")},onSubpageChanged={inWorkflow=it},
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),warning=warning)
+        }
         }
     }
     when(dialog) {
@@ -1033,12 +1106,6 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                 reviewedContact=null;reviewedLine=null;reviewedSystemLine=false
             }){Text(if(reviewedForCall) "Call number" else "Open phone app")}},
             dismissButton={TextButton(onClick={cancelDial()}){Text("Cancel")}})
-        "save" -> PhoneSheet(onDismissRequest={if(!busy){dialog="";addingFavorite=false}},title={Text("Save number")},text={Column {
-            Text(chosen); OutlinedTextField(value=label,onValueChange={label=it;warning=""},label={Text("Name")},singleLine=true,enabled=!busy)
-            if(warning.isNotBlank())Text(warning,color=palette.danger)
-            Text(if(lines.size>=DialRules.capacity && lines.none{it.number==chosen}) "Your list is full. Remove a number first." else "Up to 40 characters. Saving again updates the name.")
-        }},confirmButton={val next=DialRules.saved(lines,chosen,label); TextButton(onClick={if(next!=null) persist(next)},enabled=next!=null && !busy){Text("Save")}},
-            dismissButton={TextButton(onClick={dialog="";addingFavorite=false},enabled=!busy){Text("Cancel")}})
         "remove" -> PhoneSheet(onDismissRequest={if(!busy) dialog=""},title={Text("Remove saved number?")},text={Text(chosen+" will be removed from this app only.")},
             confirmButton={TextButton(onClick={persist(lines.filterNot{it.number==chosen})},enabled=!busy){Text("Remove")}},
             dismissButton={TextButton(onClick={dialog=""},enabled=!busy){Text("Cancel")}})

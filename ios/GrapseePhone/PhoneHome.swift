@@ -126,8 +126,19 @@ struct PhoneHome: View {
     var body: some View {
         VStack(spacing: 0) {
             Group {
-            if let tool = toolPath.last {
-                phoneToolPage(tool)
+            if addingFavorite { selectionSheet }
+            else if let key = assigning { assignmentSheet(key) }
+            else if editingNote { noteSheet }
+            else if contactEditing { contactEditor }
+            else if myCardEditing { myCardEditor }
+            else if warningEditor { numberWarningSheet }
+            else if mailboxEditor { mailboxNumberSheet }
+            else if let info = toolInfoPage { toolInfoSheet(info) }
+            else if replyEditor { replyEditSheet }
+            else if let info = settingsInfo { settingsInformationSheet(info) }
+            else if editing { saveNumberPage }
+            else if let tool = toolPath.last {
+                if tool == .account { accountPage } else { phoneToolPage(tool) }
             } else if let detail = selectedDetail {
                 if detailHistory { history(detail) } else { contactDetail(detail) }
             } else if tab == 4 {
@@ -145,6 +156,7 @@ struct PhoneHome: View {
                     openTools: { toolPath = [.tools] },
                     openMailbox: { toolPath = [.voicemail] },
                     openSettings: { toolPath = [.settings] },
+                    openProfile: { toolPath = [.account] },
                     openSearch: { openPhoneSearch(from: 2) },
                     openDetail: { selectedDetail = $0; detailHistory = false },
                     useNumber: { n in number = n; draftFeedback = nil; tab = 0 })
@@ -155,7 +167,7 @@ struct PhoneHome: View {
             }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !editingNumber && selectedDetail == nil && tab != 5 && (toolPath.isEmpty || toolPath.last == .voicemail) {
+            if !fullPagePresented && !editingNumber && selectedDetail == nil && tab != 5 && (toolPath.isEmpty || toolPath.last == .voicemail) {
                 HStack(spacing: 0) {
                     homeTab("Home", "house.fill", 2)
                     homeTab("Contacts", "person.2.fill", 1)
@@ -224,20 +236,10 @@ struct PhoneHome: View {
             }
             Button("Cancel", role: .cancel) { messageRecipient = nil }
         } message: { _ in Text("The system composer opens. Nothing is sent automatically.") }
-        .accessibilityHidden(addingFavorite || assigning != nil || editingNote || contactEditing || myCardEditing || contactMenu || recentMenu || warningEditor || mailboxEditor || toolInfoPage != nil || replyEditor || settingsInfo != nil || resetSettingsConfirm)
+        .accessibilityHidden(contactMenu || recentMenu || resetSettingsConfirm)
         .overlay {
-            if addingFavorite { selectionSheet }
-            else if let key = assigning { assignmentSheet(key) }
-            else if editingNote { noteSheet }
-            else if contactEditing { contactEditor }
-            else if myCardEditing { myCardEditor }
-            else if contactMenu { contactOptions }
+            if contactMenu { contactOptions }
             else if recentMenu { recentOptions }
-            else if warningEditor { numberWarningSheet }
-            else if mailboxEditor { mailboxNumberSheet }
-            else if let info = toolInfoPage { toolInfoSheet(info) }
-            else if replyEditor { replyEditSheet }
-            else if let info = settingsInfo { settingsInformationSheet(info) }
             else if resetSettingsConfirm { resetSettingsSheet }
         }
         .confirmationDialog("Open email composer?", isPresented: Binding(get: { emailRecipient != nil }, set: { if !$0 { emailRecipient = nil } }), titleVisibility: .visible, presenting: emailRecipient) { recipient in
@@ -274,21 +276,19 @@ struct PhoneHome: View {
                 BirthdayCalendarEditor(title: draft.title, date: draft.date, dismiss: { birthdayDraft = nil })
             }
         }
-        .sheet(isPresented:$editing) {
-            NavigationStack {
-                Form {
-                    Section("Number") { Text(chosen).font(.body.monospacedDigit()) }
-                    Section { TextField("Name",text:$label) } footer: {
-                        Text(lines.count>=DialRules.capacity && !lines.contains(where:{$0.number==chosen}) ? "Your list is full. Remove a number first." : "Up to 40 characters. Saving again updates the name.")
-                    }
-                }.navigationTitle("Save number").toolbar {
-                    ToolbarItem(placement:.cancellationAction) { Button("Cancel") { editing=false } }
-                    ToolbarItem(placement:.confirmationAction) {
-                        Button("Save") { if let next=DialRules.saved(lines,raw:chosen,label:label) { if persist(next) { editing=false } } }
-                            .disabled(DialRules.saved(lines,raw:chosen,label:label) == nil)
-                    }
-                }
-            }.presentationDetents([.medium,.large])
+    }
+    private var fullPagePresented: Bool {
+        addingFavorite || assigning != nil || editingNote || contactEditing || myCardEditing ||
+        warningEditor || mailboxEditor || toolInfoPage != nil || replyEditor || settingsInfo != nil || editing
+    }
+    private var saveNumberPage: some View {
+        formPage(title: "Save number", subtitle: "Saved only in Grapsee Phone.", close: { editing = false }, primary: {
+            if let next = DialRules.saved(lines, raw: chosen, label: label), persist(next) { editing = false }
+        }, saveEnabled: DialRules.saved(lines, raw: chosen, label: label) != nil) {
+            Text(chosen).font(.body.monospacedDigit()).foregroundStyle(palette.ink)
+            editorField("Name", value: $label)
+            Text(lines.count >= DialRules.capacity && !lines.contains(where: { $0.number == chosen }) ? "Your list is full. Remove a number first." : "Up to 40 characters. Saving again updates the name.")
+                .font(.caption).foregroundStyle(palette.muted)
         }
     }
     private func homeTab(_ title: String, _ icon: String, _ index: Int) -> some View {
@@ -1038,7 +1038,7 @@ struct PhoneHome: View {
         contactEditing = false
     }
     private var contactEditor: some View {
-        tactileSheet(title: chosen.isEmpty ? "Add Contact" : "Edit Contact", subtitle: "Saved only in Grapsee Phone.", close: { contactEditing = false }, primary: saveContactEdit) {
+        formPage(title: chosen.isEmpty ? "Add Contact" : "Edit Contact", subtitle: "Saved only in Grapsee Phone.", close: { contactEditing = false }, primary: saveContactEdit) {
             editorField("Name", value: $editName)
             editorField("Primary phone number", value: $editPhone, keyboard: .phonePad).disabled(!chosen.isEmpty)
             editorField("Number label", value: $editMeta.kind)
@@ -1049,7 +1049,7 @@ struct PhoneHome: View {
         }
     }
     private var myCardEditor: some View {
-        tactileSheet(title: "My Card", subtitle: "Local profile. No account needed.", close: { myCardEditing = false }, primary: {
+        formPage(title: "My Card", subtitle: "Local profile. No account needed.", close: { myCardEditing = false }, primary: {
             guard canSave else { return }
             let email = editMeta.email.trimmingCharacters(in: .whitespacesAndNewlines)
             if !email.isEmpty && !validEmail(email) { notice = "Enter a valid email address."; return }
@@ -1094,6 +1094,7 @@ struct PhoneHome: View {
         _ = saveAssociations(favorites: array)
     }
     private enum PhoneToolPage: String, CaseIterable {
+        case account = "Account & Settings"
         case tools = "Phone tools"
         case incoming = "Incoming Call"
         case outgoing = "Outgoing Call"
@@ -1121,6 +1122,10 @@ struct PhoneHome: View {
         if !toolPath.isEmpty { toolPath.removeLast() }
     }
     private func openTool(_ page: PhoneToolPage) {
+        if toolPath.last == page { return }
+        if let existing = toolPath.lastIndex(of: page) {
+            toolPath = Array(toolPath.prefix(through: existing)); return
+        }
         if page == .blocked || page == .spam || page == .blockingSettings { warningQuery = "" }
         if page == .advanced { advancedStatus = "" }
         if page == .quickResponses { replyCopied = false }
@@ -1388,7 +1393,7 @@ struct PhoneHome: View {
         }.frame(maxWidth: .infinity, minHeight: max(0, height - 26), alignment: .top)
     }
     private func toolInfoSheet(_ page: PhoneToolPage) -> some View {
-        tactileSheet(title: page.rawValue, subtitle: "System Phone availability", close: { toolInfoPage = nil }) {
+        formPage(title: page.rawValue, subtitle: "System Phone availability", close: { toolInfoPage = nil }) {
             Text("Grapsee Phone does not obtain cellular call, SIM, voicemail or spam records. Use iPhone's Phone app and Settings for those features. Local warning and carrier access entries are stored only in this app.")
                 .font(.subheadline).foregroundStyle(palette.muted)
             sheetOption("Phone tools", detail: "Explore available local actions", icon: "phone.circle") {
@@ -1611,6 +1616,7 @@ struct PhoneHome: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if ![PhoneToolPage.incoming, .outgoing, .active, .conference].contains(tool) { toolHeader(tool) }
                     switch tool {
+                case .account: accountPage
                 case .tools:
                     VStack(spacing: 8) {
                         sheetOption("Incoming Call", detail: "System call handling", icon: "phone.arrow.down.left") { openTool(.incoming) }
@@ -1780,7 +1786,7 @@ struct PhoneHome: View {
                 }.padding(12).background(palette.inset, in: RoundedRectangle(cornerRadius: 9))
             }
             toolCard {
-                Button(action: beginMyCard) {
+                Button { openTool(.account) } label: {
                     HStack(spacing: 11) {
                         Image(systemName: "person.crop.circle.fill").font(.system(size: 27)).foregroundStyle(settingsIconColor)
                             .frame(width: 29, height: 29).background(settingsInset, in: Circle())
@@ -1789,10 +1795,14 @@ struct PhoneHome: View {
                             Text("My Card • No account sync").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "pencil").font(.system(size: 15)).foregroundStyle(settingsIconColor)
+                        Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(settingsIconColor)
                     }.padding(.horizontal, 13).padding(.vertical, 10).frame(minHeight: 52)
-                }.buttonStyle(.plain).accessibilityLabel("Edit My Card")
+                }.buttonStyle(.plain).accessibilityLabel("Account & Settings")
             }
+            settingsGroup("PHONE SETUP", rows: [
+                SettingsEntry(title: "Default Phone & Permissions", detail: "System Phone and calling availability", icon: "phone.circle", page: nil),
+                SettingsEntry(title: "Local-First Policy", detail: "On-device data and explicit system handoff", icon: "lock", page: nil)
+            ])
             settingsGroup("CALLING & NETWORK", rows: [
                 SettingsEntry(title: "SIM & Network", detail: "System calling line, mobile data and network", icon: "simcard", page: .simNetwork),
                 SettingsEntry(title: "Call Forwarding & Waiting", detail: "Carrier and iPhone settings", icon: "phone.arrow.up.right", page: .forwarding),
@@ -1977,7 +1987,7 @@ struct PhoneHome: View {
         }
     }
     private var replyEditSheet: some View {
-        tactileSheet(title: replyIndex == nil ? "Add Custom Response" : "Edit Response", subtitle: "Saved on this device only. Up to 280 characters.", close: { replyEditor = false }, primary: {
+        formPage(title: replyIndex == nil ? "Add Custom Response" : "Edit Response", subtitle: "Saved on this device only. Up to 280 characters.", close: { replyEditor = false }, primary: {
             var next = preferences
             guard next.saveReply(replyDraft, at: replyIndex) else { notice = "Enter a nonempty response of up to 280 characters."; return }
             if savePreferences(next) { replyEditor = false; replyCopied = false }
@@ -2404,7 +2414,7 @@ struct PhoneHome: View {
         }
     }
     private func settingsInformationSheet(_ title: String) -> some View {
-        tactileSheet(title: title, subtitle: appVersion, close: { settingsInfo = nil }) {
+        formPage(title: title, subtitle: appVersion, close: { settingsInfo = nil }) {
             switch title {
             case "Advanced / Diagnostics", "Advanced Settings":
                 Text("Local saved numbers: \(lines.count) • Local warnings: \(localWarnings.count)").font(.subheadline).foregroundStyle(palette.ink)
@@ -2414,7 +2424,10 @@ struct PhoneHome: View {
             case "Release information":
                 Text("The installed bundle reports the version shown here. This is a development source preview; no App Store release or update service is verified.").font(.subheadline).foregroundStyle(palette.ink)
                 Link("View the public source", destination: URL(string: "https://github.com/GrapseeAgency/grapsee-phone")!).font(.subheadline).foregroundStyle(palette.blue)
-            case "Privacy Policy":
+            case "Default Phone & Permissions":
+                Text("Grapsee Phone is not a default cellular dialer on iPhone. Calls are reviewed and handed to system Phone. No call history, contacts or live cellular-call controls are accessed.").font(.subheadline).foregroundStyle(palette.ink)
+                Text("Manage system calling options in iPhone Settings. No permissions or roles are changed by opening this page.").font(.subheadline).foregroundStyle(palette.muted)
+            case "Privacy Policy", "Local-First Policy":
                 Text("Local saved numbers, contact metadata and preferences remain in this app. It requires no account, does not read the iOS call log or OS contacts, and sends no analytics. A reviewed call or explicit Share action transfers only the chosen data to a system handler.").font(.subheadline).foregroundStyle(palette.ink)
                 Link("Read project privacy and data documentation", destination: URL(string: "https://github.com/GrapseeAgency/grapsee-phone/blob/main/docs/privacy.md")!).font(.subheadline).foregroundStyle(palette.blue)
             case "Terms of Service":
@@ -2437,7 +2450,7 @@ struct PhoneHome: View {
         }
     }
     private var numberWarningSheet: some View {
-        tactileSheet(title: "Local call warning", subtitle: "Shown before review of outgoing calls in this app only.", close: { warningEditor = false }, primary: {
+        formPage(title: "Local call warning", subtitle: "Shown before review of outgoing calls in this app only.", close: { warningEditor = false }, primary: {
             guard let number = DialRules.normalized(warningNumber) else { notice = "Enter a valid phone number."; return }
             let label = String(warningLabel.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
             guard !label.isEmpty else { notice = "Enter your reason for this warning."; return }
@@ -2451,7 +2464,7 @@ struct PhoneHome: View {
         }
     }
     private var mailboxNumberSheet: some View {
-        tactileSheet(title: "Carrier access number", subtitle: "Use the standard dialable number supplied by your carrier. The app does not verify the carrier.", close: { mailboxEditor = false }, primary: {
+        formPage(title: "Carrier access number", subtitle: "Use the standard dialable number supplied by your carrier. The app does not verify the carrier.", close: { mailboxEditor = false }, primary: {
             let value = mailboxDraft.trimmingCharacters(in: .whitespacesAndNewlines)
             if value.isEmpty {
                 writeCallingTools(warnings: localWarnings, mailbox: "")
@@ -2465,6 +2478,116 @@ struct PhoneHome: View {
             Text("Saving this number does not dial it. Review is required before handing it to Phone. Clear the field to remove it.").font(.caption).foregroundStyle(palette.muted)
         }
     }
+    private func formPage<Content: View>(
+        title: String, subtitle: String, close: @escaping () -> Void, primary: (() -> Void)? = nil,
+        saveEnabled: Bool = true, @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 7) {
+                Button(action: close) { Image(systemName: "chevron.left").frame(width: 42, height: 44) }
+                    .accessibilityLabel("Back")
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                if let primary = primary {
+                    Button("Save", action: primary).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.blue).frame(minWidth: 44, minHeight: 44)
+                        .disabled(!canSave || !saveEnabled)
+                }
+            }.buttonStyle(.plain).foregroundStyle(palette.ink).padding(.horizontal, 8)
+            palette.border.frame(height: 0.65).accessibilityHidden(true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 15) {
+                    Text(subtitle).font(.subheadline).foregroundStyle(palette.muted)
+                    VStack(alignment: .leading, spacing: 12, content: content)
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(palette.surface, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border, lineWidth: 0.65) }
+                    if primary != nil { Button("Cancel", action: close).font(.subheadline).foregroundStyle(palette.blue).frame(minHeight: 44) }
+                }.padding(14).frame(maxWidth: 540).frame(maxWidth: .infinity)
+            }
+        }.background(palette.background.ignoresSafeArea())
+    }
+
+    private var accountPage: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 7) {
+                Button(action: popTool) { Image(systemName: "chevron.left").frame(width: 42, height: 44) }
+                    .accessibilityLabel("Back")
+                Text("Account & Settings").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                Button { settingsInfo = "Support & Feedback" } label: {
+                    Image(systemName: "questionmark.circle").frame(width: 44, height: 44)
+                }.accessibilityLabel("Account help")
+            }.buttonStyle(.plain).foregroundStyle(palette.ink).padding(.horizontal, 8)
+            palette.border.frame(height: 0.65).accessibilityHidden(true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 15) {
+                    toolCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: "person.crop.circle").font(.system(size: 21, weight: .medium))
+                                    .foregroundStyle(palette.blue).frame(width: 34, height: 36)
+                                    .background(palette.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Guest · Local Phone").font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink)
+                                    Text(myCard.name.isEmpty ? "On this device · No account connected" : myCard.name + " · Local My Card")
+                                        .font(.caption).foregroundStyle(palette.muted)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            Button(action: beginMyCard) {
+                                Label("Edit My Card", systemImage: "person.crop.circle")
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(palette.buttonBlue, in: RoundedRectangle(cornerRadius: 10))
+                            }.buttonStyle(.plain).disabled(!canSave)
+                            Text("No account is required. Your local profile is independent of system contacts.")
+                                .font(.caption).foregroundStyle(palette.muted)
+                        }.padding(12)
+                    }
+                    settingsCaption("PHONE SETTINGS")
+                    toolCard {
+                        VStack(spacing: 0) {
+                            settingsRow("Phone General Settings", "Manage local app preferences", icon: "gearshape") { openTool(.settings) }
+                            rowDivider()
+                            settingsRow("SIM & Calling Line", "System-managed cellular calling", icon: "simcard") { openTool(.sim) }
+                            rowDivider()
+                            settingsRow("Sounds & Vibration", "Keypad haptics and system audio", icon: "bell") { openTool(.sounds) }
+                            rowDivider()
+                            settingsRow("Appearance & Accessibility", "System appearance and large keypad controls", icon: "figure.stand") { openTool(.accessibility) }
+                            rowDivider()
+                            settingsRow("Quick Responses", "Manage local response templates", icon: "message") { openTool(.quickResponses) }
+                            rowDivider()
+                            settingsRow("Blocked Numbers & Caller Safety", "Local warnings and system limitations", icon: "shield") { openTool(.blockingSettings) }
+                            rowDivider()
+                            settingsRow("Default Phone & Permissions", "iPhone Phone handles actual calls", icon: "phone.circle") { settingsInfo = "Default Phone & Permissions" }
+                            rowDivider()
+                            settingsRow("Voicemail & Calling Services", "Carrier managed availability", icon: "recordingtape") { openTool(.voicemail) }
+                        }
+                    }
+                    settingsCaption("CLOUD SYNC")
+                    toolCard { unavailableRow("Account sync unavailable", description: "Phone has no account connection or cloud storage.", icon: "icloud.slash") }
+                    settingsCaption("DATA & PRIVACY")
+                    toolCard {
+                        VStack(spacing: 0) {
+                            settingsRow("Local-First Policy", "Local storage and explicit system handoff", icon: "lock") { settingsInfo = "Privacy Policy" }
+                            rowDivider()
+                            settingsRow("Export & Manage Settings", "Non-personal export and local preference reset", icon: "square.and.arrow.up") { openTool(.advanced) }
+                            rowDivider()
+                            settingsRow("About Grapsee Phone", appVersion, icon: "info.circle") { openTool(.about) }
+                        }
+                    }
+                    Label("Local-First Privacy · Phone stores your saved numbers on this device. Cellular calls use system Phone.", systemImage: "checkmark.shield")
+                        .font(.caption).foregroundStyle(palette.muted).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(palette.inset, in: RoundedRectangle(cornerRadius: 9))
+                    Text("Grapsee Phone · " + appVersion).font(.caption2).foregroundStyle(palette.muted).frame(maxWidth: .infinity)
+                }.padding(.horizontal, 14).padding(.top, 13).padding(.bottom, 20)
+                    .frame(maxWidth: 540).frame(maxWidth: .infinity)
+            }
+        }.background(palette.background.ignoresSafeArea())
+    }
+
     private func tactileSheet<Content: View>(
         title: String, subtitle: String, close: @escaping () -> Void, primary: (() -> Void)? = nil,
         @ViewBuilder content: @escaping () -> Content
@@ -2531,7 +2654,7 @@ struct PhoneHome: View {
         }.buttonStyle(.plain)
     }
     private var selectionSheet: some View {
-        tactileSheet(title: "Add Favorite Contact", subtitle: "Choose a locally saved number.", close: { addingFavorite = false }) {
+        formPage(title: "Add Favorite Contact", subtitle: "Choose a locally saved number.", close: { addingFavorite = false }) {
             ForEach(lines.filter { !preferred.contains($0.number) }) { line in
                 sheetOption(line.name, detail: line.number, icon: "person.crop.circle") {
                     if saveAssociations(favorites: preferred + [line.number]) { addingFavorite = false }
@@ -2543,7 +2666,7 @@ struct PhoneHome: View {
         }
     }
     private func assignmentSheet(_ key: String) -> some View {
-        tactileSheet(title: "Assign Speed Dial", subtitle: "Long-press \(key) to review the selected number.", close: { assigning = nil }) {
+        formPage(title: "Assign Speed Dial", subtitle: "Long-press \(key) to review the selected number.", close: { assigning = nil }) {
             if lines.isEmpty {
                 Text("Save a number first.").font(.subheadline).foregroundStyle(palette.muted)
             }
@@ -2563,7 +2686,7 @@ struct PhoneHome: View {
         }
     }
     private var noteSheet: some View {
-        tactileSheet(title: "Call note", subtitle: "Stored only on this device.", close: { editingNote = false }, primary: {
+        formPage(title: "Call note", subtitle: "Stored only on this device.", close: { editingNote = false }, primary: {
             if let line = selectedDetail, canSave {
                 guard noteDraft.count <= 2000 else { notice = "Use at most 2,000 characters for a note."; return }
                 var map = notes; map[line.number] = noteDraft
@@ -2622,6 +2745,7 @@ private struct PhoneReferenceHome: View {
     let openTools: () -> Void
     let openMailbox: () -> Void
     let openSettings: () -> Void
+    let openProfile: () -> Void
     let openSearch: () -> Void
     let openDetail: (SavedLine) -> Void
     let useNumber: (String) -> Void
@@ -2683,12 +2807,6 @@ private struct PhoneReferenceHome: View {
                             panelAction("Favorites & Speed Dial", "star.fill") { panel = nil; openFavorites() }
                             panelAction("Saved numbers", "person.2.fill") { panel = nil; openSaved() }
                             panelAction("Keypad", "circle.grid.3x3.fill") { panel = nil; openKeypad() }
-                        } else if active == "Profile" {
-                            Text("Local-first").font(.subheadline.weight(.semibold)).foregroundStyle(palette.blue)
-                            Text("No account is required. Your saved numbers remain on this device, separate from system contacts.")
-                                .font(.body).foregroundStyle(palette.muted)
-                            Text("Calling readiness: system phone handoff only. This build is not an iPhone default dialer and does not read call history.")
-                                .font(.footnote).foregroundStyle(palette.muted)
                         } else {
                             Text("Voice search is not available in this version. Enter a name or number in the search field.")
                                 .font(.body).foregroundStyle(palette.muted)
@@ -2734,7 +2852,7 @@ private struct PhoneReferenceHome: View {
             Button { searching = false; panel = "Voice search" } label: {
                 Image(systemName: "mic.fill").font(.system(size: 18)).frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Voice search availability")
-            Button { searching = false; panel = "Profile" } label: {
+            Button { searching = false; openProfile() } label: {
                 Image(systemName: "person.crop.circle.fill").font(.system(size: 27))
                     .foregroundStyle(palette.muted).frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Profile")

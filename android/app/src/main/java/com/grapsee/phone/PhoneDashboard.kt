@@ -234,10 +234,10 @@ data class DisplayCall(
     onVoicemail:()->Unit={},onCallingLines:()->Unit={},onBlocked:(String)->Unit={},onSafety:(String)->Unit={},onSettings:()->Unit={},returnToCall:(()->Unit)?=null,
     readiness:DialerReadiness?=null, requestDefault:(()->Unit)?=null,
     requestRoleInfo:(()->Unit)?=null,requestRoleHelp:(()->Unit)?=null,
-    requestCalling:(()->Unit)?=null, requestHistory:(()->Unit)?=null, stopHistory:(()->Unit)?=null,
+    requestCalling:(()->Unit)?=null, requestHistory:(()->Unit)?=null,
     requestNotifications:(()->Unit)?=null, requestFullScreen:(()->Unit)?=null,
     nativeCalls:List<DisplayCall>?=null, historyLoading:Boolean=false,roleStatus:String="",
-    onMyCard:()->Unit=onContacts,flaggedNumbers:Set<String>?=null
+    flaggedNumbers:Set<String>?=null,onAccount:()->Unit=onContacts
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableIntStateOf(0) }
@@ -269,7 +269,7 @@ data class DisplayCall(
                 Text("Search contacts & call log…",color=p.muted,fontSize=13.sp,lineHeight=17.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             GlyphButton("mic","Voice search",{focus.clearFocus();panel="voice"},p.muted,38)
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable(role=Role.Button){focus.clearFocus();panel="profile"}
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(role=Role.Button){focus.clearFocus();onAccount()}
                 .semantics {contentDescription="Phone profile"},contentAlignment=Alignment.Center) {
                 CircleBadge("",p.badgeInk,p.badge,28,"person")
             }
@@ -399,12 +399,13 @@ data class DisplayCall(
         }
     }
     if(panel.isNotEmpty()) {
-        PhoneSheet(onDismissRequest={panel=""},title={Text(when(panel){"menu"->"Phone";"profile"->"Your phone";"block"->"Block or report";else->"Voice search"})},
+        PhoneSheet(onDismissRequest={panel=""},title={Text(when(panel){"menu"->"Phone";"block"->"Block or report";else->"Voice search"})},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     when(panel) {
                         "menu" -> {
                             Text("Local-first phone tools")
+                            TextButton(onClick={panel="";onAccount()}) {Text("Account & Settings")}
                             TextButton(onClick={panel="";onSettings()}) {Text("Phone Settings")}
                             TextButton(onClick={panel="";onContacts()}) {Text("Saved contacts")}
                             TextButton(onClick={panel="";onKeypad()}) {Text("Keypad")}
@@ -416,17 +417,6 @@ data class DisplayCall(
                             TextButton(onClick={panel="";onBlocked("")}) {Text("Blocked Numbers")}
                             TextButton(onClick={panel="";onSafety("")}) {Text("Caller ID & Spam")}
                             if(requestDefault!=null && !isDefault) TextButton(onClick={panel="";requestDefault()}) {Text("Set as default phone")}
-                        }
-                        "profile" -> {
-                            Text("No account is required. Saved numbers are kept on this device.")
-                            TextButton(onClick={panel="";onSettings()}) {Text("Phone Settings")}
-                            TextButton(onClick={panel="";onMyCard()}) {Text("Local My Card")}
-                            TextButton(onClick={panel="";onCallingLines()}) {Text("SIM & Calling Line")}
-                            TextButton(onClick={panel="";onBlocked("")}) {Text("Blocked Numbers")}
-                            TextButton(onClick={panel="";onSafety("")}) {Text("Caller ID & Spam")}
-                            if(readiness?.canReadHistory==true) stopHistory?.let {
-                                TextButton(onClick={panel="";it()}) { Text("Turn off call history") }
-                            }
                         }
                         "block" -> {
                             Text("Review a number block or a private local spam flag. Nothing is changed until you confirm.")

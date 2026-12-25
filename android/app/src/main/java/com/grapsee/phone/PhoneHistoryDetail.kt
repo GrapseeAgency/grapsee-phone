@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,8 +45,8 @@ import kotlinx.coroutines.withContext
     val history = remember(number, calls) { historyRowsFor(number,calls) }
     var note by remember(number) { mutableStateOf("") }
     var noteReady by remember(number) { mutableStateOf(false) }
-    var edited by remember(number) { mutableStateOf("") }
-    var panel by remember(number) { mutableStateOf("") }
+    var edited by rememberSaveable(number) { mutableStateOf("") }
+    var panel by rememberSaveable(number) { mutableStateOf("") }
     var busy by remember(number) { mutableStateOf(false) }
     var notice by remember(number) { mutableStateOf("") }
     LaunchedEffect(number) {
@@ -54,7 +55,8 @@ import kotlinx.coroutines.withContext
             result.onSuccess { note = it; noteReady = true }.onFailure { notice = "Call note unavailable." }
         }
     }
-    Column(modifier.fillMaxSize().background(p.page)) {
+    val workflowPage=panel=="note"
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)) {
         Row(Modifier.fillMaxWidth().heightIn(min=60.dp).padding(horizontal=12.dp), verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=onBack, modifier=Modifier.semantics{contentDescription="Back"}) { PhoneGlyph("back",p.muted,Modifier.size(23.dp)) }
             Text("Call History", Modifier.weight(1f).semantics { heading() }, fontSize=20.sp, fontWeight=FontWeight.SemiBold, color=p.ink)
@@ -135,7 +137,7 @@ import kotlinx.coroutines.withContext
             }
         }
     }
-    if(panel.isNotBlank()) PhoneSheet(
+    if(panel.isNotBlank()) PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,
         onDismissRequest={if(!busy)panel=""},
         title={Text(when(panel){"note"->"Call note";"clear"->"Clear call history";else->"Call history"})},
         text={

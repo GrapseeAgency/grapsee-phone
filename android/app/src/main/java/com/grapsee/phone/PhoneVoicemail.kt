@@ -47,7 +47,7 @@ internal fun voicemailEntries(history:List<DisplayCall>?):List<DisplayCall>? =
     lines:List<AvailableLine>,history:List<DisplayCall>?,saved:List<SavedLine>,
     ready:Boolean,detail:Boolean,onDetail:(Boolean)->Unit,onBack:()->Unit,
     onCarrier:(AvailableLine)->Unit,onCall:(String)->Unit,onMessage:(String)->Unit,
-    onContact:(String)->Unit,onSettings:()->Unit,modifier:Modifier=Modifier
+    onContact:(String)->Unit,onSettings:()->Unit,modifier:Modifier=Modifier,onSubpageChanged:(Boolean)->Unit={}
 ) {
     val p=phonePalette()
     val entries=voicemailEntries(history)
@@ -70,7 +70,9 @@ internal fun voicemailEntries(history:List<DisplayCall>?):List<DisplayCall>? =
     val visible=entries.orEmpty().filter{
         query.isBlank() || phoneSearchMatches(query,names[it.number]?.name?:it.title,it.number,it.detail,it.carrier)
     }
-    Column(modifier.background(p.page).testTag(if(detail)"voicemailDetail" else "voicemailInbox")){
+    val workflowPage=panel=="greeting"
+    DisposableEffect(workflowPage){onSubpageChanged(workflowPage);onDispose{onSubpageChanged(false)}}
+    if(!workflowPage) Column(modifier.background(p.page).testTag(if(detail)"voicemailDetail" else "voicemailInbox")){
         // Inbox title is left-aligned; only the detail page has a back arrow.
         Row(Modifier.fillMaxWidth().heightIn(min=if(detail)65.dp else 76.dp)
             .padding(start=if(detail)4.dp else 14.5.dp,end=5.dp,top=if(detail)0.dp else 12.dp,bottom=8.dp),
@@ -261,7 +263,7 @@ internal fun voicemailEntries(history:List<DisplayCall>?):List<DisplayCall>? =
             }
         }
     }
-    if(panel.isNotBlank())PhoneSheet(onDismissRequest={panel=""},title={Text(when(panel){"greeting"->"Carrier voicemail";"saved"->"Save voicemail";else->"Voicemail options"})},text={
+    if(panel.isNotBlank())PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,onDismissRequest={panel=""},title={Text(when(panel){"greeting"->"Carrier voicemail";"saved"->"Save voicemail";else->"Voicemail options"})},text={
         Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
             Text(when(panel){
                 "greeting"->"Greeting, playback and deletion are managed by your carrier. Review the configured voicemail number before calling."

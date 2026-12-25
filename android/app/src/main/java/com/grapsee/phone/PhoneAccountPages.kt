@@ -1,0 +1,344 @@
+package com.grapsee.phone
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Account navigation uses the Calendar shell geometry and Phone's active Home palette.
+ * Local My Card is not an account, mailbox, carrier identity, or synchronized address book. */
+@Composable internal fun PhoneAccountPage(
+    profile:LocalPhoneProfile, profileReady:Boolean, readiness:DialerReadiness?,
+    lines:List<AvailableLine>, linesUnavailable:Boolean, onBack:()->Unit,
+    onOpen:(String)->Unit, modifier:Modifier=Modifier
+) {
+    val p=phonePalette()
+    val dark=isSystemInDarkTheme()
+    val phoneStatus=when{
+        readiness==null->"Unavailable"
+        readiness.isDefault&&readiness.canCall->"Default · Calling allowed"
+        readiness.isDefault->"Calling access required"
+        else->"Not default"
+    }
+    AccountFrame("Account & Settings",onBack,modifier,"phone-account-page",
+        help={onOpen("account-info")}) {
+        AccountCard {
+            Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
+                Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(p.badge),
+                        contentAlignment=Alignment.Center){PhoneSettingGlyph("person",p.accent,Modifier.size(23.dp))}
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text(if(!profileReady)"Local profile status unavailable" else "Guest · Local Phone",
+                            fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
+                        if(profileReady&&(profile.name.isNotBlank()||profile.email.isNotBlank()))
+                            Text(listOf(profile.name,profile.email).filter{it.isNotBlank()}.joinToString(" · "),fontSize=12.sp,lineHeight=17.sp,color=p.muted)
+                        Text("Your saved numbers and calling preferences stay on this device. No Grapsee account is connected.",
+                            fontSize=12.sp,lineHeight=17.sp,color=p.muted)
+                    }
+                }
+                AccountPrimary("Edit My Card","Manage your on-device name and email",enabled=profileReady,
+                    onClick={onOpen("my-card")},tag="account-my-card")
+                Text("No sign-in is required to use Phone.",Modifier.fillMaxWidth(),color=p.muted,
+                    fontSize=12.sp,lineHeight=16.sp,textAlign=TextAlign.Center)
+            }
+        }
+        AccountSection("PHONE SETTINGS"){
+            AccountRow("Phone General Settings","Preferences","gear","Manage calling, sound and interface preferences",{onOpen("settings")},tag="account-general")
+            AccountRow("SIM & Calling Line",if(linesUnavailable||readiness?.canCall!=true)"Review accounts" else "${lines.size} available","sim",
+                "Calling lines, app routing and carrier settings",{onOpen("lines")},tag="account-lines")
+            AccountRow("Appearance & Views",if(dark)"Dark · System" else "Light · System","palette",
+                "Home theme, keypad size and accessibility",{onOpen("appearance")},tag="account-appearance")
+            AccountRow("Default Phone & Permissions",phoneStatus,"phone",
+                "System dialer, call history and notification access",{onOpen("permissions")},tag="account-permissions")
+            AccountRow("Quick Responses & Gestures","Manage replies","message","Local reply templates and incoming gestures",{onOpen("quick")},tag="account-replies")
+            AccountRow("Caller ID & Spam Protection","Local flags","shield","Private warnings and supported Android blocking",{onOpen("spam-settings")},tag="account-safety")
+            AccountRow("Voicemail & Calling Services","Carrier managed","voicemail","Mailbox availability and calling services",{onOpen("voicemail")},last=true,tag="account-voicemail")
+        }
+        AccountSection("CLOUD SYNC PREFERENCES"){
+            AccountRow("GrapMail connection","Unavailable","mail","Phone has no connected account or synchronization service.",
+                {onOpen("account-info")},last=true,tag="account-sync")
+        }
+        AccountSection("DATA & PRIVACY"){
+            AccountRow("Local-First Policy","On this device","shield","Saved numbers and preferences remain local",{onOpen("privacy")},tag="account-privacy")
+            AccountRow("Export & Local Settings","Manage data","note","Review optional export and local preference reset",{onOpen("advanced")},tag="account-data")
+            AccountRow("About Grapsee Phone","Version & support","info","Installed version and available capabilities",{onOpen("about")},last=true,tag="account-about")
+        }
+        AccountFooter("Local-first privacy. An internet connection is not required to use local Phone tools; calls still require supported carrier service.")
+    }
+}
+
+@Composable internal fun PhoneMyCardPage(
+    profile:LocalPhoneProfile, ready:Boolean, busy:Boolean, warning:String,
+    onSave:(LocalPhoneProfile)->Unit,onBack:()->Unit,modifier:Modifier=Modifier
+) {
+    val p=phonePalette()
+    var name by rememberSaveable { mutableStateOf(profile.name) }
+    var email by rememberSaveable { mutableStateOf(profile.email) }
+    var editingStarted by rememberSaveable { mutableStateOf(false) }
+    var pendingSave by rememberSaveable { mutableStateOf(false) }
+    var savedNotice by rememberSaveable { mutableStateOf(false) }
+    var discard by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(profile,ready){
+        if(ready&&!editingStarted&&!pendingSave){name=profile.name;email=profile.email}
+    }
+    val candidate=LocalPhoneProfile(name,email).validated()
+    val changed=name!=profile.name||email!=profile.email
+    LaunchedEffect(busy,profile,pendingSave){
+        if(pendingSave&&!busy){
+            if(candidate==profile){editingStarted=false;savedNotice=true;name=profile.name;email=profile.email}
+            pendingSave=false
+        }
+    }
+    fun back(){if(busy)return;if(changed)discard=true else onBack()}
+    BackHandler { back() }
+    AccountFrame("Edit My Card",::back,modifier,"phone-my-card-page"){
+        AccountCard {
+            Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Text("Local My Card",color=p.ink,fontSize=16.sp,fontWeight=FontWeight.SemiBold)
+                Text("Optional. This information stays here and does not create an account, change your SIM or sync contacts.",fontSize=12.sp,lineHeight=17.sp,color=p.muted)
+                OutlinedTextField(name,{name=it.take(80);editingStarted=true;savedNotice=false},
+                    enabled=ready&&!busy,label={Text("Name")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("my-card-name"))
+                OutlinedTextField(email,{email=it.take(254);editingStarted=true;savedNotice=false},
+                    enabled=ready&&!busy,label={Text("Email (optional)")},singleLine=true,
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),modifier=Modifier.fillMaxWidth().testTag("my-card-email"))
+                if(!ready)Text("Local profile could not be loaded. Reopen Phone before editing.",color=p.danger,fontSize=12.sp)
+                if(ready&&candidate==null)Text("Use a name up to 40 characters and a valid optional email address.",color=p.danger,fontSize=12.sp)
+                if(warning.isNotBlank())Text(warning,color=p.danger,fontSize=12.sp,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+                if(savedNotice)Text("My Card saved on this device.",color=p.accent,fontSize=12.sp,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+                AccountPrimary(if(busy)"Saving…" else "Save", "Save only to this device",
+                    ready&&!busy&&!pendingSave&&changed&&candidate!=null,{candidate?.let{pendingSave=true;onSave(it)}},"my-card-save")
+                TextButton(onClick=::back,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Cancel")}
+            }
+        }
+        AccountFooter("No connection to GrapMail, device contacts, or other apps is made by editing My Card.")
+    }
+    if(discard)PhoneSheet(onDismissRequest={discard=false},title={Text("Discard unsaved changes?")},
+        text={Text("Your previously saved local profile will stay unchanged.")},
+        confirmButton={TextButton(onClick={discard=false;onBack()}){Text("Discard")}},
+        dismissButton={TextButton(onClick={discard=false}){Text("Keep editing")}})
+}
+
+@Composable internal fun PhonePermissionPage(readiness:DialerReadiness?,roleStatus:String,
+    requestRole:(()->Unit)?,requestCalling:(()->Unit)?,requestHistory:(()->Unit)?,stopHistory:(()->Unit)?,
+    requestNotifications:(()->Unit)?,requestFullScreen:(()->Unit)?,requestRoleInfo:(()->Unit)?,requestRoleHelp:(()->Unit)?,
+    onBack:()->Unit,modifier:Modifier=Modifier){
+    val p=phonePalette()
+    val held=readiness?.isDefault==true
+    AccountFrame("Default Phone & Permissions",onBack,modifier,"phone-permissions-page"){
+        AccountCard{
+            Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(if(held)"Grapsee is your default Phone app" else "Choose Grapsee as your phone app",color=p.ink,fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold)
+                Text("Android controls the default phone role and permission prompts. You can keep using local tools without enabling either.",color=p.muted,fontSize=12.sp,lineHeight=17.sp)
+                if(roleStatus.isNotBlank())Text(roleStatus,color=p.danger,fontSize=12.sp,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+                if(!held&&requestRole!=null)AccountPrimary("Choose default Phone","Opens Android’s role picker",true,requestRole,"permissions-role")
+                if(requestRoleInfo!=null)TextButton(onClick=requestRoleInfo,modifier=Modifier.fillMaxWidth()){Text("Review app info in Android")}
+                if(roleStatus.isNotBlank()&&requestRoleHelp!=null){
+                    Text("If Android restricts a downloaded installation, Grapsee cannot override that protection.",fontSize=12.sp,color=p.muted)
+                    TextButton(onClick=requestRoleHelp){Text("Android restricted-settings help")}
+                }
+            }
+        }
+        AccountSection("PHONE FEATURES"){
+            PermissionRow("Calling","Submit reviewed numbers using Telecom",readiness?.canCall==true,if(held&&readiness?.canCall!=true)requestCalling else null,"Enable calling")
+            PermissionRow("Call history","Read supported device records only while you opt in",readiness?.canReadHistory==true,
+                if(held&&readiness?.canReadHistory!=true)requestHistory else null,"Enable call history",
+                if(readiness?.canReadHistory==true)stopHistory else null,"Turn off call history")
+            PermissionRow("Call notifications","Android delivers supported incoming and ongoing call notices",held&&readiness?.canNotify==true,
+                if(held&&readiness?.canNotify!=true)requestNotifications else null,"Enable call notifications")
+            PermissionRow("Full-screen incoming calls","Android controls when incoming calls may open full-screen",held&&readiness?.fullScreen==true,
+                if(held&&readiness?.fullScreen!=true)requestFullScreen else null,"Review full-screen access",last=true)
+        }
+        AccountFooter("Nothing is granted automatically. Removing the phone role or history permission disables our history access and requires a new opt-in.")
+    }
+}
+
+@Composable private fun PermissionRow(title:String,subtitle:String,granted:Boolean,enable:(()->Unit)?,enableLabel:String,
+    disable:(()->Unit)?=null,disableLabel:String="",last:Boolean=false){
+    val p=phonePalette()
+    Column(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            PhoneSettingGlyph("shield",p.muted,Modifier.size(16.dp))
+            Column(Modifier.weight(1f)){
+                Text(title,color=p.ink,fontWeight=FontWeight.SemiBold,fontSize=12.8.sp,lineHeight=17.sp)
+                Text(subtitle,color=p.muted,fontSize=11.sp,lineHeight=15.sp)
+            }
+            Text(if(granted)"Allowed" else "Off / unavailable",color=if(granted)p.accent else p.muted,fontSize=11.sp,textAlign=TextAlign.End)
+        }
+        if(enable!=null)TextButton(onClick=enable){Text(enableLabel)}
+        if(disable!=null)TextButton(onClick=disable){Text(disableLabel)}
+    }
+    if(!last)HorizontalDivider(Modifier.padding(start=10.dp),thickness=.55.dp,color=p.border)
+}
+
+@Composable internal fun PhonePrivacyPage(readiness:DialerReadiness?,onOpen:(String)->Unit,onBack:()->Unit,modifier:Modifier=Modifier){
+    AccountFrame("Privacy & Local Data",onBack,modifier,"phone-privacy-page"){
+        AccountSection("LOCAL-FIRST POLICY"){
+            AccountRow("Saved numbers & My Card","Local only","person","No device address-book connection or GrapMail sync.",null)
+            AccountRow("Private flags & notes","Local only","shield","Manual flags do not report or classify numbers remotely.",null)
+            AccountRow("System call history",if(readiness?.canReadHistory==true)"Opted in" else "Off / unavailable","clock",
+                "View permission and opt-out controls",{onOpen("permissions")},last=true,tag="privacy-history")
+        }
+        AccountSection("MANAGE LOCAL DATA"){
+            AccountRow("Export & Local Settings","Review options","note","Export only the supported fields you choose or reset local preferences.",{onOpen("advanced")},last=true,tag="privacy-export")
+        }
+        AccountFooter("Phone does not send call history, saved numbers, notes or settings to Grapsee. Export destinations are selected and controlled by you.")
+    }
+}
+
+@Composable internal fun PhoneAppearancePage(interaction:PhoneInteractionState,ready:Boolean,busy:Boolean,warning:String,
+    onChange:(PhoneInteractionState)->Unit,onOpen:(String)->Unit,onBack:()->Unit,modifier:Modifier=Modifier){
+    val p=phonePalette()
+    AccountFrame("Appearance & Views",onBack,modifier,"phone-appearance-page"){
+        AccountSection("APPEARANCE"){
+            AccountRow("Theme",if(isSystemInDarkTheme())"Dark · System" else "Light · System","palette","Phone follows Android’s active appearance across pages and overlays.",null)
+            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                PhoneSettingGlyph("keypad",p.muted,Modifier.size(16.dp))
+                Column(Modifier.weight(1f)){
+                    Text("Large keypad",color=p.ink,fontWeight=FontWeight.SemiBold,fontSize=12.8.sp)
+                    Text("Increase dialing keys for easier touch.",color=p.muted,fontSize=11.sp)
+                }
+                Switch(checked=interaction.largeDialpad,onCheckedChange={onChange(interaction.copy(largeDialpad=it))},enabled=ready&&!busy,
+                    modifier=Modifier.semantics{contentDescription="Large keypad"})
+            }
+        }
+        if(warning.isNotBlank())Text(warning,fontSize=12.sp,color=p.danger)
+        AccountSection("SOUNDS & ACCESSIBILITY"){
+            AccountRow("Accessibility","Review","accessibility","Dialpad and supported system accessibility controls",{onOpen("accessibility")})
+            AccountRow("Sounds & Vibration","Preferences","bell","Keypad tones and local haptic preferences",{onOpen("sounds")},last=true)
+        }
+        AccountFooter("App appearance follows the system theme; local keypad and interaction preferences stay on this device.")
+    }
+}
+
+@Composable internal fun PhoneAccountInfoPage(onBack:()->Unit,modifier:Modifier=Modifier){
+    val p=phonePalette()
+    AccountFrame("About your Phone account",onBack,modifier,"phone-account-info-page"){
+        AccountCard{Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text("Use Phone without an account",color=p.ink,fontSize=16.sp,fontWeight=FontWeight.SemiBold)
+            Text("Grapsee Phone currently works with a local guest profile. A name and email in My Card are optional labels, not a signed-in identity or confirmed mailbox.",color=p.muted,fontSize=13.sp,lineHeight=18.sp)
+            Text("No account connection, cloud sync, or background transfer is configured. System calling needs Android’s role, permissions and supported carrier service.",color=p.muted,fontSize=13.sp,lineHeight=18.sp)
+        }}
+        AccountFooter("Local features remain available without sign-in.")
+    }
+}
+
+@Composable internal fun PhoneSaveNumberPage(number:String,name:String,exists:Boolean,full:Boolean,busy:Boolean,warning:String,
+    onName:(String)->Unit,onSave:()->Unit,canSave:Boolean,onBack:()->Unit,modifier:Modifier=Modifier){
+    val p=phonePalette()
+    BackHandler { if(!busy)onBack() }
+    AccountFrame(if(exists)"Edit saved number" else "Save number",onBack,modifier,"phone-save-number-page"){
+        AccountCard{
+            Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Text(number,color=p.ink,fontSize=18.sp,lineHeight=23.sp,fontWeight=FontWeight.SemiBold)
+                OutlinedTextField(name,onName,label={Text("Name")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth().testTag("saved-number-name"))
+                Text(if(full)"Your list is full. Remove a number first." else "Up to 40 characters. Saving again updates the name.",fontSize=12.sp,color=p.muted)
+                if(warning.isNotBlank())Text(warning,color=p.danger,fontSize=12.sp,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+                AccountPrimary(if(busy)"Saving…" else "Save","Save to Grapsee Phone only",canSave&&!busy,onSave,"saved-number-save")
+                TextButton(onClick=onBack,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Cancel")}
+            }
+        }
+        AccountFooter("No device contact is created, shared or synchronized by saving a number here.")
+    }
+}
+
+@Composable private fun AccountFrame(title:String,onBack:()->Unit,modifier:Modifier,tag:String,help:(()->Unit)?=null,
+    content:@Composable ColumnScope.()->Unit){
+    val p=phonePalette()
+    Column(modifier.fillMaxSize().background(p.page).testTag(tag)){
+        Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
+            IconButton(onClick=onBack,modifier=Modifier.size(44.dp).semantics{contentDescription="Back"}){
+                PhoneSettingGlyph("back",p.muted,Modifier.size(19.dp))
+            }
+            Text(title,Modifier.weight(1f).semantics{heading()},color=p.ink,fontSize=19.sp,lineHeight=24.sp,fontWeight=FontWeight.SemiBold)
+            if(help!=null)IconButton(onClick=help,modifier=Modifier.size(44.dp).semantics{contentDescription="About accounts and local Phone"}){
+                PhoneSettingGlyph("help",p.muted,Modifier.size(19.dp))
+            }
+        }
+        HorizontalDivider(thickness=.7.dp,color=p.border)
+        Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.TopCenter){
+            Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=13.dp),
+                verticalArrangement=Arrangement.spacedBy(15.dp),content=content)
+        }
+    }
+}
+
+private val accountShape=RoundedCornerShape(12.dp)
+@Composable private fun AccountCard(content:@Composable ColumnScope.()->Unit){
+    val p=phonePalette()
+    Column(Modifier.fillMaxWidth().shadow(1.dp,accountShape).clip(accountShape).background(p.card)
+        .border(.7.dp,p.border,accountShape),content=content)
+}
+@Composable private fun AccountSection(title:String,content:@Composable ColumnScope.()->Unit){
+    val p=phonePalette()
+    Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Text(title,Modifier.padding(start=1.dp).semantics{heading()},fontSize=10.5.sp,lineHeight=14.sp,color=p.muted)
+        AccountCard(content)
+    }
+}
+@Composable private fun AccountRow(title:String,value:String,icon:String,subtitle:String?,action:(()->Unit)?,last:Boolean=false,tag:String=""){
+    val p=phonePalette()
+    var row=Modifier.fillMaxWidth()
+    if(action!=null)row=row.clickable(role=Role.Button,onClick=action)
+    if(tag.isNotBlank())row=row.testTag(tag)
+    BoxWithConstraints(row.heightIn(min=48.dp).padding(horizontal=10.dp,vertical=6.dp)){
+        val wide=maxWidth>=305.dp&&LocalDensity.current.fontScale<=1.15f
+        val trail=maxWidth*.37f
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            PhoneSettingGlyph(icon,p.muted,Modifier.size(16.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(title,color=p.ink,fontSize=12.8.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold)
+                if(subtitle!=null)Text(subtitle,color=p.muted,fontSize=11.sp,lineHeight=15.sp)
+                if(!wide)Text(value,color=if(action!=null)p.accent else p.muted,fontSize=11.sp,lineHeight=15.sp)
+            }
+            if(wide)Text(value,Modifier.widthIn(max=trail),color=p.muted,fontSize=11.5.sp,lineHeight=15.sp,textAlign=TextAlign.End)
+            if(action!=null)PhoneSettingGlyph("chevron",p.muted,Modifier.size(12.dp))
+        }
+    }
+    if(!last)HorizontalDivider(Modifier.padding(start=10.dp),thickness=.55.dp,color=p.border)
+}
+@Composable private fun AccountPrimary(label:String,subtitle:String,enabled:Boolean,onClick:()->Unit,tag:String){
+    val p=phonePalette()
+    val textColor=if(enabled)MaterialTheme.colorScheme.onPrimary else p.muted
+    Box(Modifier.fillMaxWidth().heightIn(min=47.dp).clip(RoundedCornerShape(9.dp))
+        .background(if(enabled)p.accent else p.chip).testTag(tag)
+        .clickable(enabled=enabled,role=Role.Button,onClick=onClick).padding(horizontal=10.dp,vertical=8.dp),contentAlignment=Alignment.Center){
+        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
+            Text(label,color=textColor,fontSize=13.5.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+            Text(subtitle,color=textColor,fontSize=11.sp,lineHeight=15.sp,textAlign=TextAlign.Center)
+        }
+    }
+}
+@Composable private fun AccountFooter(text:String){
+    val p=phonePalette()
+    Row(Modifier.fillMaxWidth().clip(accountShape).border(.7.dp,p.border,accountShape).background(p.chip).padding(horizontal=10.dp,vertical=9.dp),
+        horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.Top){
+        PhoneSettingGlyph("shield",p.accent,Modifier.size(15.dp))
+        Text(text,color=p.muted,fontSize=11.sp,lineHeight=15.sp)
+    }
+}

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,9 +47,9 @@ import kotlinx.coroutines.withContext
     var state by remember{mutableStateOf<QuickReplyState?>(null)}
     var busy by remember{mutableStateOf(false)}
     var notice by remember{mutableStateOf("")}
-    var panel by remember{mutableStateOf("")}
-    var index by remember{mutableIntStateOf(-1)}
-    var draft by remember{mutableStateOf("")}
+    var panel by rememberSaveable{mutableStateOf("")}
+    var index by rememberSaveable{mutableIntStateOf(-1)}
+    var draft by rememberSaveable{mutableStateOf("")}
 
     LaunchedEffect(store) {
         val loaded=withContext(Dispatchers.IO){runCatching{store.read()}}
@@ -72,7 +73,8 @@ import kotlinx.coroutines.withContext
     // Ref 672×1456 -> 390dp: card insets 14.5dp, header title starts x50dp.
     // Major panels in global coordinates: 102–211, 246–518, 553–697, 732–820dp.
     // Keep the order/insets at compact widths and let actual text and larger font scales grow.
-    Column(modifier.fillMaxSize().background(p.page)) {
+    val workflowPage=panel in setOf("edit","reorder","gesture")
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)) {
         Row(Modifier.fillMaxWidth().heightIn(min=74.dp).padding(start=5.dp,end=6.dp,top=6.dp),
             verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.width(45.dp),contentAlignment=Alignment.CenterStart) { PhoneListButton("back","Back",onBack) }
@@ -161,7 +163,7 @@ import kotlinx.coroutines.withContext
         }
     }
     val current=state
-    if(panel.isNotBlank()) PhoneSheet(onDismissRequest={if(!busy)panel=""},title={Text(when(panel){"edit"->if(index<0)"Add Custom Response"else "Edit response";"reorder"->"Reorder response";"gesture"->"Swipe Up on Incoming Call";else->"Quick Responses"})},
+    if(panel.isNotBlank()) PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,onDismissRequest={if(!busy)panel=""},title={Text(when(panel){"edit"->if(index<0)"Add Custom Response"else "Edit response";"reorder"->"Reorder response";"gesture"->"Swipe Up on Incoming Call";else->"Quick Responses"})},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 when(panel) {

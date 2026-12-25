@@ -1,6 +1,12 @@
 package com.grapsee.phone
 
 import android.graphics.Bitmap
+import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -30,7 +36,20 @@ class PhoneVisualReferenceTest {
         ui.onNodeWithText(label).performScrollTo().performClick()
     }
     @Test fun captureRealNativeEmptyPages(){
-        ui.setContent { PhoneTheme { PhoneHome(EmptyLines()) { error("No telephone handoff in visual test") } } }
+        val dark=mutableStateOf(false)
+        val scale=mutableStateOf(1f)
+        val empty=EmptyLines()
+        ui.setContent {
+            val config=Configuration(LocalConfiguration.current).apply {
+                uiMode=(uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    (if(dark.value)Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+                fontScale=scale.value
+            }
+            CompositionLocalProvider(LocalConfiguration provides config,
+                LocalDensity provides Density(LocalDensity.current.density,scale.value)){
+                PhoneTheme { PhoneHome(empty) { error("No telephone handoff in visual test") } }
+            }
+        }
         ui.onNodeWithTag("phoneTab_0").assertExists()
         capture("01-home-empty")
         ui.onNodeWithText("Voicemail").performClick()
@@ -99,5 +118,29 @@ class PhoneVisualReferenceTest {
         capture("19-about-phone")
         ui.onNodeWithContentDescription("Back").performClick()
         ui.onNodeWithText("Phone Settings").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithContentDescription("Phone profile").performClick()
+        ui.onNodeWithTag("phone-account-page").assertExists()
+        ui.onAllNodes(isDialog()).assertCountEquals(0)
+        capture("20-account-light")
+        ui.runOnIdle{dark.value=true}
+        capture("21-account-dark")
+        ui.runOnIdle{scale.value=1.8f}
+        capture("22-account-dark-large-text")
+        ui.onNodeWithTag("account-about").performScrollTo().assertExists()
+        ui.runOnIdle{dark.value=false;scale.value=1f}
+        ui.onNodeWithTag("account-my-card").performScrollTo().performClick()
+        ui.onNodeWithTag("phone-my-card-page").assertExists()
+        capture("23-local-my-card")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("account-permissions").performScrollTo().performClick()
+        ui.onNodeWithTag("phone-permissions-page").assertExists()
+        capture("24-phone-permissions")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("account-privacy").performScrollTo().performClick()
+        ui.onNodeWithTag("phone-privacy-page").assertExists()
+        capture("25-phone-privacy")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phone-account-page").assertExists()
     }
 }

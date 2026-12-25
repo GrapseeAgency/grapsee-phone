@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.sp
     lines:List<SavedLine>, state:FavoriteState, history:List<DisplayCall>?,
     voicemailLabel:String?, onChange:(FavoriteState)->Unit, onBack:()->Unit,
     onAddByDial:()->Unit, onCall:(String)->Unit, onMessage:(String)->Unit,
-    modifier:Modifier=Modifier, warning:String=""
+    modifier:Modifier=Modifier, warning:String="",onSubpageChanged:(Boolean)->Unit={}
 ) {
     val p=phonePalette()
     val savedByNumber=lines.associateBy { it.number }
@@ -55,7 +55,9 @@ import androidx.compose.ui.unit.sp
         val from=o.indexOf(number); val to=from+offset
         if(from>=0 && to in o.indices){ o.removeAt(from);o.add(to,number);onChange(current.copy(order=o)) }
     }
-    Column(modifier.fillMaxSize().background(p.page)) {
+    val workflowPage=panel in setOf("add","slot")
+    DisposableEffect(workflowPage){onSubpageChanged(workflowPage);onDispose{onSubpageChanged(false)}}
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)) {
         Row(Modifier.fillMaxWidth().padding(horizontal=14.dp).heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
             FavIconButton("back","Back",onBack)
             Text("Favorites & Speed Dial",Modifier.weight(1f).padding(start=8.dp),color=p.ink,fontSize=17.sp,lineHeight=21.sp,fontWeight=FontWeight.Medium)
@@ -137,7 +139,7 @@ import androidx.compose.ui.unit.sp
             }
         }
     }
-    if(panel.isNotEmpty()) PhoneSheet(
+    if(panel.isNotEmpty()) PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,
         onDismissRequest={panel=""},
         title={Text(when(panel){"add"->"Add Favorite Contact";"slot"->"Speed dial $slot";"contact"->savedByNumber[selected]?.name ?: "Favorite";"remove"->"Remove favorite?";else->"Favorites options"})},
         text={

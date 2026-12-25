@@ -59,7 +59,8 @@ import androidx.compose.ui.unit.sp
         "quality" to "No VoIP or SIP service is connected, so no latency, jitter, packet loss or active diagnostic logging is available. See actual app and role capabilities in local diagnostics.",
         "menu" to "Only supported local tools are available. System and carrier preferences are changed through their own authorized settings."
     )
-    Column(modifier.fillMaxSize().background(p.page)){
+    val workflowPage=panel.isNotBlank()&&panel !in setOf("history-confirm","settings-confirm","reset","menu")
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         AdvancedHeader("Advanced Settings",onBack,"gear","About advanced settings",{panel="menu"},"overflow","Advanced options",{panel="menu"})
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=14.5.dp),
             verticalArrangement=Arrangement.spacedBy(16.dp)){
@@ -92,7 +93,7 @@ import androidx.compose.ui.unit.sp
             Spacer(Modifier.height(3.dp))
         }
     }
-    if(panel=="export"||panel=="history-confirm"||panel=="settings-confirm"||panel=="reset")PhoneSheet(
+    if(panel=="export"||panel=="history-confirm"||panel=="settings-confirm"||panel=="reset")PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,
         onDismissRequest={if(!resetBusy)panel=""},title={Text(when(panel){
             "export"->"Export Call Logs & Settings";"history-confirm"->"Export call history?";"settings-confirm"->"Export local settings summary?";else->"Reset Phone Settings?"
         })},text={
@@ -115,7 +116,7 @@ import androidx.compose.ui.unit.sp
             else if(panel=="reset")TextButton(enabled=!resetBusy,onClick={panel="";onReset()}){Text("Reset local preferences")}
             else TextButton(onClick={panel=""}){Text("Close")}
         },dismissButton={if(panel!="export")TextButton(enabled=!resetBusy,onClick={panel=""}){Text("Cancel")}})
-    else if(panel.isNotBlank())PhoneSheet(onDismissRequest={panel=""},title={Text(when(panel){
+    else if(panel.isNotBlank())PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,onDismissRequest={panel=""},title={Text(when(panel){
         "caller-id"->"Show My Caller ID";"assisted"->"Assisted Dialing";"redial"->"Auto-Redial";"stk"->"SIM Toolkit";"broadcasts"->"Cell Broadcasts";"fdn"->"Fixed Dialing Numbers";"quality"->"Call Quality Diagnostics";else->"Advanced Settings"
     })},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -149,7 +150,8 @@ import androidx.compose.ui.unit.sp
         panel=""
     }
     val repo="https://github.com/GrapseeAgency/grapsee-phone"
-    Column(modifier.fillMaxSize().background(p.page)){
+    val workflowPage=panel in setOf("privacy","terms","licenses","compliance","updates","feedback")
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         AdvancedHeader("About Grapsee Phone",onBack,"help","About help",{panel="help"},"overflow","About options",{panel="help"})
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=14.5.dp),
             verticalArrangement=Arrangement.spacedBy(15.dp)){
@@ -195,7 +197,7 @@ import androidx.compose.ui.unit.sp
                 fontSize=10.5.sp,lineHeight=14.sp,textAlign=TextAlign.Center,color=p.muted)
         }
     }
-    if(panel.isNotBlank())PhoneSheet(onDismissRequest={panel=""},title={Text(when(panel){
+    if(panel.isNotBlank())PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,onDismissRequest={panel=""},title={Text(when(panel){
         "privacy"->"Privacy Policy";"terms"->"Terms of Service";"licenses"->"Open Source Licenses";"compliance"->"Regulatory & Compliance"
         "feedback"->"Report an issue";"rate"->"Rate Grapsee Phone";"updates"->"Check for updates";else->"About Grapsee Phone"
     })},text={

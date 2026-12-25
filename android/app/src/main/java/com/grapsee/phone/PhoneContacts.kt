@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
     profile:LocalPhoneProfile, onOpen:(String)->Unit,onCall:(String)->Unit,
     onAdd:()->Unit,onProfile:(LocalPhoneProfile)->Unit,onSearch:(String)->Unit,
     onRemove:(String)->Unit,onUse:(String)->Unit,
-    modifier:Modifier=Modifier,warning:String="",editProfileRequest:Int=0,onProfileRequestHandled:()->Unit={}
+    modifier:Modifier=Modifier,warning:String="",editProfileRequest:Int=0,onProfileRequestHandled:()->Unit={},onSubpageChanged:(Boolean)->Unit={},onOpenProfile:(()->Unit)?=null
 ) {
     val p=phonePalette()
     var search by rememberSaveable { mutableStateOf("") }
@@ -63,12 +63,14 @@ import kotlinx.coroutines.launch
     val listScope=rememberCoroutineScope()
     val singleIndex=sections.mapIndexed { i, pair -> pair.first to i+1 }.toMap()
     val indexLetters=(('A'..'Z').map{it.toString()}+sections.map{it.first}).distinct()
-    fun editProfile(){editName=profile.name;editEmail=profile.email;panel="profile"}
+    fun editProfile(){if(onOpenProfile!=null){panel="";onOpenProfile();return};editName=profile.name;editEmail=profile.email;panel="profile"}
     LaunchedEffect(editProfileRequest) {
         if(editProfileRequest>0){editProfile();onProfileRequestHandled()}
     }
     val validatedProfile=LocalPhoneProfile(editName,editEmail).validated()
-    Column(modifier.fillMaxSize().background(p.page)) {
+    val workflowPage=panel in setOf("profile","groups")
+    DisposableEffect(workflowPage){onSubpageChanged(workflowPage);onDispose{onSubpageChanged(false)}}
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)) {
         Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Contacts",color=p.ink,fontSize=18.sp,fontWeight=FontWeight.Medium)
@@ -171,7 +173,7 @@ import kotlinx.coroutines.launch
             }
         }
     }
-    if(panel.isNotBlank()) PhoneSheet(
+    if(panel.isNotBlank()) PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,
         onDismissRequest={panel=""},
         title={Text(when(panel){"profile"->"Edit My Card";"groups"->"Groups / Labels";"voice"->"Voice search";"contact"->lines.find{it.number==selected}?.name ?: "Contact";"remove"->"Remove saved contact?";else->"Contact options"})},
         text={

@@ -130,7 +130,9 @@ class PhoneHomeTest {
         ui.onNodeWithTag("phoneTab_2").performClick()
         ui.onNode(hasSetTextAction()).performTextReplacement("2025550100")
         ui.onNodeWithContentDescription("Save number").performScrollTo().performClick()
-        ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Repair desk")
+        ui.onNodeWithTag("phone-save-number-page").assertExists()
+        ui.onAllNodes(isDialog()).assertCountEquals(0)
+        ui.onNodeWithTag("saved-number-name").performTextReplacement("Repair desk")
         ui.onNodeWithText("Save").performClick()
         ui.onNodeWithTag("phoneTab_1").performClick()
         ui.onNodeWithText("Repair desk").assertExists()
@@ -270,10 +272,46 @@ class PhoneHomeTest {
     @Test fun homeMyCardOpensRealLocalProfileEditor() {
         ui.setContent { PhoneTheme { PhoneHome(Memory()) { error("No call expected") } } }
         ui.onNodeWithContentDescription("Phone profile").performClick()
-        ui.onNodeWithText("Local My Card").performClick()
-        ui.onNodeWithText("Edit My Card").assertExists()
+        ui.onNodeWithTag("phone-account-page").assertExists()
+        ui.onAllNodes(isDialog()).assertCountEquals(0)
+        ui.onNodeWithTag("account-my-card").performClick()
+        ui.onNodeWithTag("phone-my-card-page").assertExists()
         ui.onNodeWithText("Cancel").performClick()
-        ui.onNodeWithText("Contacts").assertExists()
+        ui.onNodeWithTag("phone-account-page").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phoneTab_0").assertExists()
+    }
+    @Test fun accountRoutesRemainFullPagesAndCallReturnStaysAvailable() {
+        val active=mutableStateOf(false)
+        var returned=0
+        ui.setContent { PhoneTheme { PhoneHome(Memory(),returnToCall=if(active.value)({returned++})else null) {error("No call")}}}
+        ui.onNodeWithContentDescription("Phone profile").performClick()
+        ui.onNodeWithTag("phone-account-page").assertExists()
+        ui.onNodeWithTag("phoneTab_0").assertDoesNotExist()
+        ui.runOnIdle{active.value=true}
+        ui.onNodeWithText("Return to call").performClick()
+        ui.runOnIdle{assertEquals(1,returned)}
+        ui.onNodeWithTag("phone-account-page").assertExists()
+        ui.onNodeWithTag("account-general").performScrollTo().performClick()
+        ui.onNodeWithText("Phone Settings").assertExists()
+        ui.onNodeWithText("Quick Responses & Gestures").performScrollTo().performClick()
+        ui.onNodeWithText("Quick Responses").assertExists()
+        ui.waitUntil(5000){ui.onAllNodesWithText("I'll call you right back.").fetchSemanticsNodes().isNotEmpty()}
+        ui.onNodeWithText("Add Custom Response").performScrollTo().performClick()
+        ui.onNodeWithTag("phoneWorkflowPage").assertExists()
+        ui.onAllNodes(isDialog()).assertCountEquals(0)
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Quick Responses").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Phone Settings").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phone-account-page").assertExists()
+        ui.onNodeWithTag("account-privacy").performScrollTo().performClick()
+        ui.onNodeWithTag("phone-privacy-page").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phone-account-page").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phoneTab_0").assertExists()
     }
     private fun assertPoliteStatus(message: String) {
         val status = ui.onNode(hasText(message) and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion),

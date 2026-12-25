@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,10 +51,13 @@ import java.time.format.FormatStyle
     val scope=rememberCoroutineScope()
     var note by remember(line.number){mutableStateOf("")}
     var noteAvailable by remember(line.number){mutableStateOf(false)}
-    var noteEdit by remember(line.number){mutableStateOf("")}
-    var panel by remember(line.number){mutableStateOf("")}
-    var draft by remember(line.number){mutableStateOf(meta)}
-    var error by remember(line.number){mutableStateOf("")}
+    var noteEdit by rememberSaveable(line.number){mutableStateOf("")}
+    var panel by rememberSaveable(line.number){mutableStateOf("")}
+    var draft by rememberSaveable(line.number,stateSaver=listSaver<ContactMeta,String>(
+        save={listOf(it.label,it.group,it.secondaryNumber,it.secondaryLabel,it.email,it.birthday,it.preferredLineKey)},
+        restore={ContactMeta(it[0],it[1],it[2],it[3],it[4],it[5],it[6])}
+    )){mutableStateOf(meta)}
+    var error by rememberSaveable(line.number){mutableStateOf("")}
     var notice by remember(line.number){mutableStateOf("")}
     var busy by remember(line.number){mutableStateOf(false)}
     val latest=history?.filter{it.number==line.number}?.maxByOrNull{it.timestampMillis}
@@ -63,7 +68,8 @@ import java.time.format.FormatStyle
     }
     fun editFields(){draft=meta;error="";panel="edit"}
     fun info(message:String){error=message;panel="information"}
-    Column(modifier.fillMaxSize().background(p.page)){
+    val workflowPage=panel in setOf("edit","note","line")
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically){
             DetailIcon("back","Back",p.muted,onBack)
             Text("Contact Details",Modifier.weight(1f).semantics{heading()},fontWeight=FontWeight.Medium,fontSize=19.sp,color=p.ink)
@@ -137,7 +143,7 @@ import java.time.format.FormatStyle
             }
         }
     }
-    if(panel.isNotBlank()) PhoneSheet(onDismissRequest={if(!busy)panel=""},title={Text(when(panel){
+    if(panel.isNotBlank()) PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,onDismissRequest={if(!busy)panel=""},title={Text(when(panel){
         "edit"->"Edit contact details";"note"->"Private note";"line"->"Preferred calling line";"delete"->"Delete saved contact?"
         "share"->"Share contact?";"menu"->"Contact options";else->"Contact information"
     })},text={

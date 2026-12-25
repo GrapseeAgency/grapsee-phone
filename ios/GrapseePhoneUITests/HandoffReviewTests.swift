@@ -92,7 +92,7 @@ final class VisualReferenceTests: XCTestCase {
 
     private func tapButton(_ prefix: String) {
         let element = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
-        for _ in 0..<4 {
+        for _ in 0..<12 {
             if element.exists && element.isHittable { break }
             app.swipeUp()
         }
@@ -108,6 +108,62 @@ final class VisualReferenceTests: XCTestCase {
         attachment.name = filename
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    func testAccountAndSettingsUsesDedicatedPages() {
+        app.buttons["Home"].tap()
+        tapButton("Profile")
+        capture("Account & Settings", "23-Account-and-Settings")
+        XCTAssertTrue(app.staticTexts["Guest · Local Phone"].exists)
+        XCTAssertFalse(app.buttons["Home"].exists)
+        tapButton("Default Phone & Permissions")
+        capture("Default Phone & Permissions", "24-Default-Phone-and-Permissions")
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.staticTexts["Account & Settings"].exists)
+        tapButton("Local-First Policy")
+        capture("Privacy Policy", "25-Local-First-Privacy")
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.staticTexts["Account & Settings"].exists)
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["Profile"].waitForExistence(timeout: 5))
+        assertNoHandoff()
+    }
+
+    func testAccountLargeDynamicTypeKeepsPrivacyReachable() {
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        XCTAssertTrue(receipt.waitForExistence(timeout: 10))
+        app.buttons["Home"].tap()
+        tapButton("Profile")
+        capture("Account & Settings", "26-Account-Large-Text")
+        tapButton("Local-First Policy")
+        XCTAssertTrue(app.staticTexts["Privacy Policy"].waitForExistence(timeout: 5))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.staticTexts["Account & Settings"].exists)
+        assertNoHandoff()
+    }
+
+    // Fresh CI simulator only: inspect the actual local editor without using a
+    // call/handoff fixture or persisting any profile data.
+    func testLocalMyCardReturnsToAccountWithoutWriting() {
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        app.buttons["Home"].tap()
+        tapButton("Profile")
+        let card=app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Edit My Card")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        let ready=XCTNSPredicateExpectation(predicate:NSPredicate(format:"enabled == true"),object:card)
+        XCTAssertEqual(XCTWaiter.wait(for:[ready],timeout:8),.completed)
+        card.tap()
+        XCTAssertTrue(app.staticTexts["My Card"].waitForExistence(timeout:5))
+        let attachment=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+        attachment.name="27-Local-My-Card"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.staticTexts["Account & Settings"].exists)
     }
 
     func testCaptureNinePhoneToolPages() {

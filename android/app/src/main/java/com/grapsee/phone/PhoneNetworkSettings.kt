@@ -59,7 +59,8 @@ internal fun openPublicPhoneSettings(context:Context,wifi:Boolean=false):Boolean
     var notice by remember{mutableStateOf("")}
     val selected=lines.firstOrNull{it.contactKey()==key}?:lines.singleOrNull()
     fun settings(){notice=if(openPublicPhoneSettings(context))"" else "Android network Settings is unavailable on this device."}
-    Column(modifier.fillMaxSize().background(p.page)){
+    val workflowPage=panel.isNotBlank()&&panel !in setOf("Carrier-managed settings","About Wi-Fi Calling")
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         NetworkHeader("Call Forwarding & Waiting",onBack,{panel="Carrier-managed settings"})
         NetworkBody(Modifier.weight(1f)){
             Spacer(Modifier.height(7.dp))
@@ -101,7 +102,7 @@ internal fun openPublicPhoneSettings(context:Context,wifi:Boolean=false):Boolean
             NetworkFooter("Cellular Call Divert · Forwarding is registered by your carrier. Standard forwarding charges may apply. Grapsee does not send network codes.",boxed=false)
         }
     }
-    if(panel.isNotBlank())PhoneSheet(onDismissRequest={panel=""},title={Text(panel)},text={Text("Android and your carrier manage this setting. This app cannot read or modify its state. Open network Settings and use your carrier's available controls; no change is made automatically.")},
+    if(panel.isNotBlank())PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,onDismissRequest={panel=""},title={Text(panel)},text={Text("Android and your carrier manage this setting. This app cannot read or modify its state. Open network Settings and use your carrier's available controls; no change is made automatically.")},
         confirmButton={TextButton(onClick={panel="";settings()}){Text("Open network Settings")}},dismissButton={TextButton(onClick={panel=""}){Text("Close")}})
 }
 
@@ -111,7 +112,8 @@ internal fun openPublicPhoneSettings(context:Context,wifi:Boolean=false):Boolean
     var panel by rememberSaveable{mutableStateOf("")}
     var notice by remember{mutableStateOf("")}
     fun settings(wifi:Boolean=false){notice=if(openPublicPhoneSettings(context,wifi))"" else "Android Settings is unavailable on this device."}
-    Column(modifier.fillMaxSize().background(p.page)){
+    val workflowPage=panel.isNotBlank()&&panel !in setOf("Carrier-managed settings","About Wi-Fi Calling")
+    if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         NetworkHeader("Wi-Fi Calling",onBack,{panel="About Wi-Fi Calling"})
         NetworkBody(Modifier.weight(1f)){
             NetworkSection("SIM LINE SELECTION",top=2)
@@ -140,7 +142,7 @@ internal fun openPublicPhoneSettings(context:Context,wifi:Boolean=false):Boolean
             NetworkFooter("Carrier Requirement · Wi-Fi calling requires an active cellular subscription and carrier provisioning. Emergency routing remains under Android and carrier control.")
         }
     }
-    if(panel.isNotBlank())PhoneSheet(onDismissRequest={panel=""},title={Text(panel)},text={Text("Wi-Fi calling, registration and calling preference are controlled by your carrier and Android. These values are unavailable to this app. Open network Settings to review supported choices.")},
+    if(panel.isNotBlank())PhoneWorkflowSurface(fullPage=workflowPage,modifier=modifier,onDismissRequest={panel=""},title={Text(panel)},text={Text("Wi-Fi calling, registration and calling preference are controlled by your carrier and Android. These values are unavailable to this app. Open network Settings to review supported choices.")},
         confirmButton={TextButton(onClick={panel="";settings()}){Text("Open network Settings")}},dismissButton={TextButton(onClick={panel=""}){Text("Close")}})
 }
 

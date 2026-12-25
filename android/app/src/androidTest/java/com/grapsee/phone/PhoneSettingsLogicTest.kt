@@ -22,7 +22,8 @@ class PhoneSettingsLogicTest {
         ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).assertCountEquals(0)
         ui.onNodeWithText("Assisted Dialing").performScrollTo().performClick()
         ui.onNodeWithText("Grapsee requires an exact reviewed number.",substring=true).assertExists()
-        ui.onNodeWithText("Close").performClick()
+        ui.onAllNodes(isDialog()).assertCountEquals(0)
+        ui.onNodeWithContentDescription("Back").performClick()
         ui.onNodeWithText("Call Quality Diagnostics").performScrollTo().performClick()
         ui.onNodeWithText("Local phone diagnostics").performClick()
         ui.onNodeWithText("PHONE ROLE & AVAILABILITY").assertExists()
@@ -31,6 +32,7 @@ class PhoneSettingsLogicTest {
         ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).assertCountEquals(0)
         ui.onNodeWithText("SIP account availability").performScrollTo().performClick()
         ui.onNodeWithText("This app does not yet implement a SIP client",substring=true).assertExists()
-        ui.onNodeWithText("Close").performClick()
+        ui.onAllNodes(isDialog()).assertCountEquals(0)
+        ui.onNodeWithContentDescription("Back").performClick()
     }
 }
