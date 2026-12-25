@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PhoneCallScreenTest {
+    @Test fun pendingAccountSelectionAndActiveLegOutrankHeldConference() {
+        fun score(state:Int,conference:Boolean=false)=displayCallPriority(state,conference)
+        val selected=score(android.telecom.Call.STATE_SELECT_PHONE_ACCOUNT)
+        val active=score(android.telecom.Call.STATE_ACTIVE)
+        val held=score(android.telecom.Call.STATE_HOLDING,true)
+        assertTrue(score(android.telecom.Call.STATE_RINGING)<selected)
+        assertTrue(selected<active)
+        assertTrue(active<held)
+        assertTrue(score(android.telecom.Call.STATE_ACTIVE,true)<active)
+        assertTrue(score(android.telecom.Call.STATE_DIALING)<held)
+    }
+
     @Test fun connectedTimerUsesReportedTimestampOnly() {
         assertNull(formatConnectedTime(0,5000))
         assertNull(formatConnectedTime(6000,5000))

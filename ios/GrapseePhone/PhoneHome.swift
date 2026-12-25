@@ -68,6 +68,11 @@ struct PhoneHome: View {
         var warnings: [String:String]? = nil
         var mailbox: String? = nil
         var preferences: PhonePreferences? = nil
+        // Optional fields preserve the previous split-file format on upgrade.
+        var savedLines: [SavedLine]? = nil
+        var favoriteOrder: [String]? = nil
+        var speedDial: [String:String]? = nil
+        var notes: [String:String]? = nil
     }
     private struct BirthdayDraft: Identifiable {
         let id = UUID()
@@ -97,9 +102,9 @@ struct PhoneHome: View {
     @State private var reordering = false
     @State private var addingFavorite = false
     @State private var messageRecipient: String?
-    @AppStorage("phone.favoriteOrder.v1") private var favoriteData = ""
-    @AppStorage("phone.speedDial.v1") private var speedData = ""
-    @AppStorage("phone.notes.v1") private var notesData = ""
+    @State private var favoriteData = ""
+    @State private var speedData = ""
+    @State private var notesData = ""
     private var preferred: [String] { decode(favoriteData, fallback: [String]()) }
     private var assignments: [String:String] { decode(speedData, fallback: [:]) }
     private var notes: [String:String] { decode(notesData, fallback: [:]) }
@@ -168,9 +173,15 @@ struct PhoneHome: View {
             if PhoneHandoffFixture.isEnabled { tab = 0; lines = []; canSave = false; return }
             #endif
             do {
-                lines = try LineStore.read()
+                let legacy = UserDefaults.standard
                 if let data = try LineStore.readLocalDetails() {
                     let details = try JSONDecoder().decode(LocalDetails.self, from: data)
+                    lines = try details.savedLines.map { try DialRules.validatedStoredLines($0) } ?? LineStore.read()
+                    if details.savedLines != nil {
+                        guard let favorites = details.favoriteOrder, let speed = details.speedDial, let storedNotes = details.notes,
+                              DialRules.validLocalAssociations(lines: lines, favorites: favorites, assignments: speed, notes: storedNotes) else { throw LineStore.Fault.malformed }
+                        favoriteData = encode(favorites); speedData = encode(speed); notesData = encode(storedNotes)
+                    }
                     if !details.contacts.isEmpty { _ = try JSONDecoder().decode([String:ContactMeta].self, from: Data(details.contacts.utf8)) }
                     if !details.profile.isEmpty { _ = try JSONDecoder().decode(MyCard.self, from: Data(details.profile.utf8)) }
                     contactData = details.contacts
@@ -189,9 +200,18 @@ struct PhoneHome: View {
                     }
                     let numbers = Set(lines.map(\.number))
                     contactData = encode(contactMeta.filter { numbers.contains($0.key) })
+                    if details.savedLines == nil { try readLegacyAssociations(legacy) }
+                } else {
+                    lines = try LineStore.read()
+                    try readLegacyAssociations(legacy)
                 }
                 canSave = true
-            } catch { canSave=false; notice="Saved numbers or contact data could not be loaded. Stored data has not been changed." } }
+            } catch {
+                canSave = false
+                lines = []; contactData = ""; myCardData = ""; favoriteData = ""; speedData = ""; notesData = ""
+                localWarnings = [:]; mailboxNumber = ""; preferences = PhonePreferences()
+                notice = "Saved numbers or contact data could not be loaded. Stored data has not been changed. Reopen Phone after unlocking your device."
+            } }
         .alert("Calling line", isPresented: $lineInfo) {
             Button("OK", role: .cancel) {}
         } message: { Text("iOS selects the calling line when you open the system Phone app. SIM selection, carrier labels and voicemail access are not available here.") }
@@ -236,7 +256,7 @@ struct PhoneHome: View {
                 }
             }
             Button("Cancel",role:.cancel) {
-                reportDraftFeedback("Handoff canceled. Your number is still on the keypad.")
+                reportDraftFeedback("Handoff canceled. No call was placed by Grapsee.")
             }
         } message: {
             Text((preferences.callWarningsEnabled ? localWarnings[chosen] : nil).map { "Your local warning: " + $0 + ". This number is not blocked by the system. Grapsee Phone does not place calls; your device handles the next step." }
@@ -264,7 +284,7 @@ struct PhoneHome: View {
                 }.navigationTitle("Save number").toolbar {
                     ToolbarItem(placement:.cancellationAction) { Button("Cancel") { editing=false } }
                     ToolbarItem(placement:.confirmationAction) {
-                        Button("Save") { if let next=DialRules.saved(lines,raw:chosen,label:label) { editing=false; persist(next) } }
+                        Button("Save") { if let next=DialRules.saved(lines,raw:chosen,label:label) { if persist(next) { editing=false } } }
                             .disabled(DialRules.saved(lines,raw:chosen,label:label) == nil)
                     }
                 }
@@ -318,7 +338,7 @@ struct PhoneHome: View {
     private func prepare(_ n: String) {
         guard let value = DialRules.normalized(n) else { return }
         editingNumber = false
-        number = n
+        if tab == 0 && toolPath.isEmpty { number = n }
         chosen = value
         draftFeedback = nil
         confirmDial = true
@@ -349,6 +369,7 @@ struct PhoneHome: View {
         } else if number.utf16.count < 80 { number += key }
     }
     private func speedPress(_ key: String) {
+        guard number.isEmpty else { reportDraftFeedback("Clear the current number before using speed dial."); return }
         if key == "0" {
             if number.isEmpty { append("+") }
         } else if let n = assignments[key], lines.contains(where: { $0.number == n }) {
@@ -524,7 +545,7 @@ struct PhoneHome: View {
                                     Button { moveFavorite(line.number, -1) } label: { Image(systemName: "arrow.up") }.accessibilityLabel("Move earlier")
                                     Button { moveFavorite(line.number, 1) } label: { Image(systemName: "arrow.down") }.accessibilityLabel("Move later")
                                     Spacer()
-                                    Button(role: .destructive) { favoriteData = encode(preferred.filter { $0 != line.number }) } label: { Image(systemName: "minus.circle") }.accessibilityLabel("Remove favorite")
+                                    Button(role: .destructive) { _ = saveAssociations(favorites: preferred.filter { $0 != line.number }) } label: { Image(systemName: "minus.circle") }.accessibilityLabel("Remove favorite")
                                 }.buttonStyle(.borderless).disabled(!canSave)
                             } else {
                                 ViewThatFits(in: .horizontal) {
@@ -556,11 +577,60 @@ struct PhoneHome: View {
             }.padding(15)
         }.background(palette.background)
     }
+    private func readLegacyAssociations(_ defaults: UserDefaults) throws {
+        func read<T: Decodable>(_ type: T.Type, key: String, fallback: T) throws -> T {
+            guard let raw = defaults.object(forKey: key) else { return fallback }
+            guard let string = raw as? String else { throw LineStore.Fault.malformed }
+            if string.isEmpty { return fallback }
+            return try JSONDecoder().decode(type, from: Data(string.utf8))
+        }
+        let numbers = Set(lines.map(\.number))
+        let favorites = try read([String].self, key: "phone.favoriteOrder.v1", fallback: [])
+        let speed = try read([String:String].self, key: "phone.speedDial.v1", fallback: [:])
+        let storedNotes = try read([String:String].self, key: "phone.notes.v1", fallback: [:])
+        // Older split writes can leave orphan associations. Do not reattach them to a new contact.
+        let liveFavorites = favorites.filter { numbers.contains($0) }
+        let liveSpeed = speed.filter { numbers.contains($0.value) }
+        let liveNotes = storedNotes.filter { numbers.contains($0.key) }
+        guard DialRules.validLocalAssociations(lines: lines, favorites: liveFavorites, assignments: liveSpeed, notes: liveNotes) else { throw LineStore.Fault.malformed }
+        favoriteData = encode(liveFavorites); speedData = encode(liveSpeed); notesData = encode(liveNotes)
+    }
+    private func commitSnapshot(
+        saved: [SavedLine]? = nil, contacts: String? = nil, profile: String? = nil,
+        warnings: [String:String]? = nil, mailbox: String? = nil, settings: PhonePreferences? = nil,
+        favorites: [String]? = nil, speed: [String:String]? = nil, storedNotes: [String:String]? = nil
+    ) throws {
+        guard canSave else { throw LineStore.Fault.malformed }
+        let nextLines = try DialRules.validatedStoredLines(saved ?? lines)
+        let nextFavorites = favorites ?? preferred
+        let nextSpeed = speed ?? assignments
+        let nextNotes = storedNotes ?? notes
+        guard DialRules.validLocalAssociations(lines: nextLines, favorites: nextFavorites, assignments: nextSpeed, notes: nextNotes) else { throw LineStore.Fault.malformed }
+        let snapshot = LocalDetails(contacts: contacts ?? contactData, profile: profile ?? myCardData,
+            warnings: warnings ?? localWarnings, mailbox: mailbox ?? mailboxNumber, preferences: settings ?? preferences,
+            savedLines: nextLines, favoriteOrder: nextFavorites, speedDial: nextSpeed, notes: nextNotes)
+        // The entire local workspace commits once. No partial number, name, metadata or note writes.
+        try LineStore.writeLocalDetails(JSONEncoder().encode(snapshot))
+        lines = nextLines; contactData = snapshot.contacts; myCardData = snapshot.profile
+        localWarnings = snapshot.warnings ?? [:]; mailboxNumber = snapshot.mailbox ?? ""
+        preferences = snapshot.preferences ?? PhonePreferences()
+        favoriteData = encode(nextFavorites); speedData = encode(nextSpeed); notesData = encode(nextNotes)
+        // Migration is lazy: only after a successful user-requested write.
+        // No legacy data can reappear because the snapshot takes precedence.
+        for key in ["phone.favoriteOrder.v1", "phone.speedDial.v1", "phone.notes.v1"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        do { try LineStore.retireLegacyLines() }
+        catch { notice = "Change saved. An older local copy could not be removed; retry after unlocking." }
+        if let selected = selectedDetail { selectedDetail = nextLines.first { $0.number == selected.number } }
+        if contactFilter.hasPrefix("Group: "), !groups.contains(String(contactFilter.dropFirst(7))) { contactFilter = "All" }
+    }
     private func storeDetails(contacts: String, profile: String) throws {
-        let data = try JSONEncoder().encode(LocalDetails(contacts: contacts, profile: profile, warnings: localWarnings, mailbox: mailboxNumber, preferences: preferences))
-        try LineStore.writeLocalDetails(data)
-        contactData = contacts
-        myCardData = profile
+        try commitSnapshot(contacts: contacts, profile: profile)
+    }
+    private func saveAssociations(favorites: [String]? = nil, speed: [String:String]? = nil, storedNotes: [String:String]? = nil) -> Bool {
+        do { try commitSnapshot(favorites: favorites, speed: speed, storedNotes: storedNotes); return true }
+        catch { notice = "Could not save the change. Previous local data was preserved."; return false }
     }
     private func birthdayComponents(_ raw: String) -> DateComponents? {
         let format = DateFormatter()
@@ -833,7 +903,7 @@ struct PhoneHome: View {
                         } else {
                             VStack(spacing: 0) {
                                 ForEach(searchNotes) { line in
-                                    Button { searchFocused = false; selectedDetail = line; detailHistory = false } label: {
+                                    Button { searchFocused = false; selectedDetail = line; detailHistory = false; noteDraft = notes[line.number] ?? ""; editingNote = true } label: {
                                         HStack(spacing: 8) {
                                             Image(systemName: "note.text").foregroundStyle(palette.muted)
                                             VStack(alignment: .leading, spacing: 4) {
@@ -868,8 +938,8 @@ struct PhoneHome: View {
         }.padding(.horizontal, 14).padding(.vertical, 8)
     }
     private func toggleFavorite(_ line: SavedLine) {
-        guard canSave else { return }
-        favoriteData = encode(preferred.contains(line.number) ? preferred.filter { $0 != line.number } : preferred + [line.number])
+        guard canSave else { notice = "Local storage is unavailable."; return }
+        _ = saveAssociations(favorites: preferred.contains(line.number) ? preferred.filter { $0 != line.number } : preferred + [line.number])
     }
     private func contactDetail(_ line: SavedLine) -> some View {
         let info = meta(line)
@@ -928,7 +998,7 @@ struct PhoneHome: View {
                     detailRow("Preferred SIM Line", value: "System controlled", icon: "simcard") { toolPath.append(.sim) }
                     rowDivider(); detailRow("Custom Ringtone", value: "System controlled")
                     rowDivider(); detailRow("Route Directly to Voicemail", value: "Unavailable")
-                    rowDivider(); detailRow("Block this Caller", value: "Use system Phone settings", icon: "nosign") { openTool(.blocked); beginWarning(line.number) }
+                    rowDivider(); detailRow("Local call warning", value: "Not a system block", icon: "exclamationmark.shield") { openTool(.blocked); beginWarning(line.number) }
                 }.card(palette)
                 HStack {
                     ShareLink(item: ([line.name, line.number, info.alternate, info.email].filter { !$0.isEmpty }).joined(separator: "\n")) {
@@ -950,6 +1020,7 @@ struct PhoneHome: View {
     }
     private func saveContactEdit() {
         guard canSave, let normalized = DialRules.normalized(editPhone) else { notice = "Enter a valid phone number."; return }
+        if chosen.isEmpty && lines.contains(where: { $0.number == normalized }) { notice = "This number is already saved. Edit the existing contact to preserve its details."; return }
         if !chosen.isEmpty && normalized != chosen { notice = "The primary number identifies this saved contact. Add a new contact for another primary number."; return }
         guard let next = DialRules.saved(lines, raw: normalized, label: editName) else { notice = "Enter a valid name and number."; return }
         let alt = editMeta.alternate.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -960,17 +1031,9 @@ struct PhoneHome: View {
         var info = editMeta
         info.kind = String(info.kind.prefix(30)); info.group = String(info.group.prefix(40)); info.birthday = String(info.birthday.prefix(40))
         info.alternate = alt.isEmpty ? "" : DialRules.normalized(alt) ?? ""; info.email = email
-        do { try LineStore.write(next) }
-        catch { notice = "Could not save the contact."; return }
-        lines = next
         var all = contactMeta; all[normalized] = info
-        do { try storeDetails(contacts: encode(all), profile: myCardData) }
-        catch {
-            canSave = false
-            notice = "The number and name were saved, but contact details were not. Reopen Phone before trying again."
-            contactEditing = false
-            return
-        }
+        do { try commitSnapshot(saved: next, contacts: encode(all)) }
+        catch { notice = "Could not save the contact. Previous data was preserved."; return }
         selectedDetail = next.first(where: { $0.number == normalized }); detailHistory = false
         contactEditing = false
     }
@@ -1028,7 +1091,7 @@ struct PhoneHome: View {
         var array = preferred
         guard let i = array.firstIndex(of: number), array.indices.contains(i + offset) else { return }
         array.swapAt(i, i + offset)
-        favoriteData = encode(array)
+        _ = saveAssociations(favorites: array)
     }
     private enum PhoneToolPage: String, CaseIterable {
         case tools = "Phone tools"
@@ -1449,10 +1512,7 @@ struct PhoneHome: View {
     private func writeCallingTools(warnings: [String:String], mailbox: String) {
         guard canSave else { return }
         do {
-            let data = try JSONEncoder().encode(LocalDetails(contacts: contactData, profile: myCardData, warnings: warnings, mailbox: mailbox, preferences: preferences))
-            try LineStore.writeLocalDetails(data)
-            localWarnings = warnings
-            mailboxNumber = mailbox
+            try commitSnapshot(warnings: warnings, mailbox: mailbox)
         } catch { notice = "Could not save local calling preferences. The previous values were preserved." }
     }
     private var visibleWarnings: [String] {
@@ -1597,9 +1657,7 @@ struct PhoneHome: View {
     private func savePreferences(_ next: PhonePreferences) -> Bool {
         guard canSave, next.isValid else { return false }
         do {
-            let data = try JSONEncoder().encode(LocalDetails(contacts: contactData, profile: myCardData, warnings: localWarnings, mailbox: mailboxNumber, preferences: next))
-            try LineStore.writeLocalDetails(data)
-            preferences = next
+            try commitSnapshot(settings: next)
             return true
         } catch { notice = "Could not save your settings. The previous settings are unchanged."; return false }
     }
@@ -2192,7 +2250,7 @@ struct PhoneHome: View {
                         HStack(spacing: 10) {
                             Image(systemName: "doc.text").font(.system(size: 19)).foregroundStyle(settingsIconColor).frame(width: 23)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Export Call Logs & Settings").font(.system(size: toolBodySize + 0.5, weight: .medium)).foregroundStyle(palette.ink)
+                                Text("Export non-personal settings").font(.system(size: toolBodySize + 0.5, weight: .medium)).foregroundStyle(palette.ink)
                                 Text("Share non-personal preferences only; call log unavailable.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
                             }
                             Spacer(minLength: 0)
@@ -2476,8 +2534,7 @@ struct PhoneHome: View {
         tactileSheet(title: "Add Favorite Contact", subtitle: "Choose a locally saved number.", close: { addingFavorite = false }) {
             ForEach(lines.filter { !preferred.contains($0.number) }) { line in
                 sheetOption(line.name, detail: line.number, icon: "person.crop.circle") {
-                    if canSave { favoriteData = encode(preferred + [line.number]) }
-                    addingFavorite = false
+                    if saveAssociations(favorites: preferred + [line.number]) { addingFavorite = false }
                 }
             }
             sheetOption("Save a new number", detail: "Enter a number on the keypad first.", icon: "plus") {
@@ -2493,23 +2550,25 @@ struct PhoneHome: View {
             ForEach(lines) { line in
                 sheetOption(line.name, detail: line.number, icon: assignments[key] == line.number ? "checkmark.circle.fill" : "person.crop.circle") {
                     if canSave {
-                        var map = assignments; map[key] = line.number; speedData = encode(map)
+                        var map = assignments; map[key] = line.number
+                        if saveAssociations(speed: map) { assigning = nil }
                     }
-                    assigning = nil
                 }
             }
             if assignments[key] != nil {
                 sheetOption("Clear assignment", detail: "Leave this key unassigned.", icon: "xmark.circle") {
-                    if canSave { var map = assignments; map.removeValue(forKey: key); speedData = encode(map) }
-                    assigning = nil
+                    if canSave { var map = assignments; map.removeValue(forKey: key); if saveAssociations(speed: map) { assigning = nil } }
                 }
             }
         }
     }
     private var noteSheet: some View {
         tactileSheet(title: "Call note", subtitle: "Stored only on this device.", close: { editingNote = false }, primary: {
-            if let line = selectedDetail, canSave { var map = notes; map[line.number] = String(noteDraft.prefix(2000)); notesData = encode(map) }
-            editingNote = false
+            if let line = selectedDetail, canSave {
+                guard noteDraft.count <= 2000 else { notice = "Use at most 2,000 characters for a note."; return }
+                var map = notes; map[line.number] = noteDraft
+                if saveAssociations(storedNotes: map) { editingNote = false }
+            }
         }) {
             TextEditor(text: $noteDraft).font(.body).foregroundStyle(palette.ink)
                 .scrollContentBackground(.hidden).padding(8).frame(minHeight: 130)
@@ -2519,25 +2578,16 @@ struct PhoneHome: View {
         }
     }
     private var overline: some View { Text("GRAPSEE  /  PHONE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(tint) }
-    private func persist(_ next:[SavedLine]) {
-        guard canSave else { return }
+    @discardableResult private func persist(_ next:[SavedLine]) -> Bool {
+        guard canSave else { notice = "Local storage is unavailable."; return false }
         do {
-            try LineStore.write(next)
-            lines=next
             let numbers = Set(next.map(\.number))
-            favoriteData = encode(preferred.filter { numbers.contains($0) })
-            speedData = encode(assignments.filter { numbers.contains($0.value) })
-            notesData = encode(notes.filter { numbers.contains($0.key) })
-            let pruned = encode(contactMeta.filter { numbers.contains($0.key) })
-            contactData = pruned
-            if let selected = selectedDetail { selectedDetail = next.first(where: { $0.number == selected.number }) }
-            do { try storeDetails(contacts: pruned, profile: myCardData) }
-            catch {
-                canSave = false
-                notice = "The saved-number list changed, but contact metadata could not be updated. Reopen Phone before making another change."
-            }
+            try commitSnapshot(saved: next, contacts: encode(contactMeta.filter { numbers.contains($0.key) }),
+                favorites: preferred.filter { numbers.contains($0) }, speed: assignments.filter { numbers.contains($0.value) },
+                storedNotes: notes.filter { numbers.contains($0.key) })
+            return true
         }
-        catch { notice="Could not save the change. Try again." }
+        catch { notice="Could not save the change. Try again."; return false }
     }
 }
 

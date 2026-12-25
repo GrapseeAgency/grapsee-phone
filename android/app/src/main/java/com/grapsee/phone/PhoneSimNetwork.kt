@@ -69,7 +69,7 @@ internal fun simNetworkDefaultLabel(routing:PhoneRoutingState,labels:Map<String,
             }
             SimNetworkSection("DEFAULT CALLING & DATA")
             SimNetworkCard{
-                SimNetworkRow("phone","Default Calling SIM",simNetworkDefaultLabel(routing,labels),null,onCallingLines)
+                SimNetworkRow("phone","App Default Calling Line",simNetworkDefaultLabel(routing,labels),null,onCallingLines)
                 SimNetworkDivider()
                 SimNetworkRow("message","Default SMS SIM","Android-managed preference",null,{panel="Default SMS SIM"})
                 SimNetworkDivider()

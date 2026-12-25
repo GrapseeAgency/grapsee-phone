@@ -29,6 +29,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,13 +53,37 @@ import kotlinx.coroutines.withContext
     var selected by remember{mutableStateOf<SystemBlockedNumber?>(null)}
     var notice by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var foreground by remember(lifecycle){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))}
+    DisposableEffect(lifecycle){
+        val observer=LifecycleEventObserver{_,_->foreground=lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)}
+        lifecycle.addObserver(observer)
+        onDispose{lifecycle.removeObserver(observer)}
+    }
     suspend fun reload(){
-        loading=true
+        if(!ready)loading=true
         val result=withContext(Dispatchers.IO){runCatching{store.read()}}
-        result.onSuccess{rows=it;ready=true}.onFailure{rows=emptyList();ready=false;notice="System blocklist is unavailable. Select Grapsee as your default phone app and ensure this Android user supports number blocking."}
+        result.onSuccess{
+            rows=it
+            if(!ready)notice=""
+            ready=true
+            // Do not allow a previously selected provider row to be removed if it
+            // has since changed or disappeared outside Grapsee.
+            if(panel=="remove"&&selected?.let { row -> row !in it } != false){selected=null;panel="";notice="The blocklist entry changed. Review the updated list."}
+        }.onFailure{
+            rows=emptyList();ready=false;selected=null
+            if(panel in setOf("add","confirm","remove")){panel="";draft=""}
+            notice="System blocklist is unavailable. Select Grapsee as your default phone app and ensure this Android user supports number blocking."
+        }
         loading=false
     }
-    LaunchedEffect(store){reload();while(true){delay(2000);val available=withContext(Dispatchers.IO){store.available()};if(ready&&!available){ready=false;rows=emptyList();panel="";notice="System blocklist access was removed."}else if(!ready&&available&&!busy)reload()}}
+    // Reconcile external edits and access revocation only while this page is visible.
+    LaunchedEffect(store,foreground,busy){
+        if(!foreground){rows=emptyList();ready=false;selected=null;panel="";draft="";return@LaunchedEffect}
+        if(busy)return@LaunchedEffect
+        reload()
+        while(true){delay(2000);reload()}
+    }
     fun openAdd(){if(ready){draft="";panel="add"}else panel="help"}
     if(settingsStyle)BlockedSettingsSurface(
         rows,ready,loading,saved,query,searching,notice,
@@ -136,14 +163,17 @@ import kotlinx.coroutines.withContext
                 else->Text("Only the default Phone app can manage Android's supported blocklist for this user. Automatic spam, private and unknown-caller rules are not implemented. No emergency handling is changed.")
             }
         }},
-        confirmButton={TextButton(enabled=!busy&&(panel!="add"||ready&&BlockNumberRules.normalized(draft)!=null),onClick={
+        confirmButton={TextButton(enabled=!busy&&when(panel){
+            "add","confirm"->ready&&BlockNumberRules.normalized(draft)!=null
+            "remove"->ready&&selected?.let { it in rows }==true
+            else->true
+        },onClick={
             when(panel){
                 "add"->panel="confirm"
                 "confirm","remove"->{val adding=panel=="confirm";val n=draft;val row=selected;busy=true
                     scope.launch{
                         val result=withContext(Dispatchers.IO){runCatching{if(adding)store.add(n)else row?.let{store.remove(it)}==true}.getOrDefault(false)}
                         busy=false;panel="";notice=if(result)"Android blocklist updated." else "No change confirmed. Check role, number and system availability."
-                        reload()
                     }
                 }
                 else->panel=""
@@ -228,7 +258,7 @@ import kotlinx.coroutines.withContext
             Text(title,fontSize=12.5.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium,color=p.ink)
             Text(detail,fontSize=10.5.sp,lineHeight=13.sp,color=p.muted)
         }
-        NetworkSwitch(false,false,{})
+        PhoneCapabilityStatus("Unavailable")
     }
 }
 
@@ -268,7 +298,7 @@ import kotlinx.coroutines.withContext
             }
             SafetySection("SPAM FILTERING ACTIONS")
             SafetyCard{
-                SafetyUnavailable("Flag suspected spam calls","Manual local marking only; no automatic warning service.",radio=true)
+                SafetyUnavailable("Flag suspected spam calls","Use the manual flags below; local warning display is configured separately.",radio=true)
                 SafetyDivider();SafetyUnavailable("Silently decline suspected spam","Automatic screening unavailable.",radio=true)
                 SafetyDivider();SafetyUnavailable("Filter Spam Messages","No SMS access or message filtering.")
             }
@@ -324,14 +354,11 @@ import kotlinx.coroutines.withContext
 @Composable private fun SafetyDivider(){HorizontalDivider(color=phonePalette().border,thickness=0.55.dp)}
 @Composable private fun SafetyUnavailable(title:String,detail:String,radio:Boolean=false){
     val p=phonePalette();Row(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        if(radio)Box(Modifier.size(18.dp).border(1.6.dp,p.border,CircleShape).semantics{contentDescription="Automatic action unavailable"})
         Column(Modifier.weight(1f)){
             Text(title,fontSize=12.5.sp,lineHeight=16.sp,color=p.ink,fontWeight=FontWeight.Medium)
             Text(detail,fontSize=10.5.sp,lineHeight=13.sp,color=p.muted)
         }
-        if(!radio)Box(Modifier.width(41.dp).height(25.dp).clip(CircleShape).background(p.chip).border(0.8.dp,p.border,CircleShape).semantics{contentDescription="$title unavailable"},contentAlignment=Alignment.CenterStart){
-            Box(Modifier.padding(start=3.dp).size(19.dp).clip(CircleShape).background(p.card).border(0.65.dp,p.border,CircleShape))
-        }
+        PhoneCapabilityStatus("Unavailable")
     }
 }
 @Composable private fun SafetySmallButton(text:String,action:()->Unit){

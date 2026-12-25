@@ -143,6 +143,7 @@ import kotlinx.coroutines.withContext
                 "note" -> Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("Private to this device. Saving does not change the Android call log.")
                     OutlinedTextField(edited,{if(it.length<=4000)edited=it},label={Text("Note")},modifier=Modifier.fillMaxWidth(),minLines=3,maxLines=6,enabled=!busy)
+                    if(notice.isNotBlank()) Text(notice,color=p.danger)
                 }
                 "clear" -> Text("System call history is read-only here. No calls have been removed. Manage it in a supported system phone application.")
                 else -> Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
@@ -156,7 +157,7 @@ import kotlinx.coroutines.withContext
         },
         confirmButton={
             if(panel=="note") TextButton(onClick={
-                if(number.isBlank()||busy)return@TextButton
+                if(number.isBlank()||busy||!PhoneHistory.canRead(context))return@TextButton
                 busy=true
                 val value=edited
                 scope.launch {

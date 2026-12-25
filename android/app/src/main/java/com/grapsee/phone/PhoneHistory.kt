@@ -50,8 +50,9 @@ object PhoneHistory {
     }
 
     /** Must run off the main thread. Null cursor or role/permission loss is not an empty call log. */
-    fun read(context: Context): List<DisplayCall> {
+    fun read(context: Context, allowed: () -> Boolean = { true }): List<DisplayCall> {
         check(canRead(context)) { "Call history access unavailable" }
+        check(allowed()) { "Call history access unavailable" }
         val uri = Calls.CONTENT_URI.buildUpon().appendQueryParameter(Calls.LIMIT_PARAM_KEY, limit.toString()).build()
         val columns = arrayOf(Calls.NUMBER, Calls.CACHED_NAME, Calls.DATE, Calls.TYPE, Calls.NUMBER_PRESENTATION,
             Calls.PHONE_ACCOUNT_COMPONENT_NAME, Calls.PHONE_ACCOUNT_ID, Calls.DURATION)
@@ -67,6 +68,7 @@ object PhoneHistory {
         cursor.use {
             while (rows.size < limit && it.moveToNext()) {
                 check(canRead(context)) { "Call history access unavailable" }
+                check(allowed()) { "Call history access unavailable" }
                 val visible = it.getInt(4) == Calls.PRESENTATION_ALLOWED
                 val providerNumber = if (visible) it.getString(0).orEmpty() else ""
                 val raw = providerNumber.take(80)
@@ -98,7 +100,7 @@ object PhoneHistory {
                 val accountId=it.getString(6).orEmpty()
                 val accountLabel=if(component.isEmpty() || accountId.isEmpty()) "" else labels.getOrPut(component to accountId) {
                     runCatching {
-                        if(!canRead(context)) "" else ComponentName.unflattenFromString(component)?.let { cn ->
+                        if(!allowed() || !canRead(context)) "" else ComponentName.unflattenFromString(component)?.let { cn ->
                             telecom?.getPhoneAccount(PhoneAccountHandle(cn,accountId))?.label?.toString()?.trim()?.take(40)
                         }.orEmpty()
                     }.getOrDefault("")
@@ -112,6 +114,7 @@ object PhoneHistory {
             }
         }
         check(canRead(context)) { "Call history access unavailable" }
+        check(allowed()) { "Call history access unavailable" }
         return rows.toList()
     }
 }

@@ -42,7 +42,7 @@ final class HandoffReviewTests: XCTestCase {
         XCTAssertEqual(receipt.label, "Accepted: 0, unexpected: 0")
         XCTAssertEqual(app.state, .runningForeground)
 
-        assertDraftStatus("Handoff canceled. Your number is still on the keypad.")
+        assertDraftStatus("Handoff canceled. No call was placed by Grapsee.")
         let clear = app.buttons["Clear number"]
         if !clear.isHittable { app.swipeUp() }
         XCTAssertTrue(clear.isHittable)

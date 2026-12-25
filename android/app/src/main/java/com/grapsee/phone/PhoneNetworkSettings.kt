@@ -119,7 +119,7 @@ internal fun openPublicPhoneSettings(context:Context,wifi:Boolean=false):Boolean
                 if(lines.isEmpty())Text("No authorized calling lines available",Modifier.padding(14.dp),fontSize=12.sp,color=p.muted)
                 lines.forEachIndexed{i,line->
                     if(i>0)NetworkDivider()
-                    val selected=key==line.contactKey()||(key.isBlank()&&lines.size==1)
+                    val selected=key==line.contactKey()||lines.size==1
                     NetworkManaged(line.label,if(selected)"Selected for review · Wi-Fi calling status unavailable" else "Calling account · status unavailable","sim",toggle=true,action={key=line.contactKey();panel=line.label})
                 }
             }
@@ -181,21 +181,27 @@ internal fun openPublicPhoneSettings(context:Context,wifi:Boolean=false):Boolean
 @Composable internal fun NetworkManaged(title:String,detail:String,icon:String?=null,value:String="Managed",toggle:Boolean=false,radio:Boolean=false,chevron:Boolean=false,accentValue:Boolean=false,action:()->Unit){
     val p=phonePalette()
     Row(Modifier.fillMaxWidth().heightIn(min=49.dp).clickable(onClick=action).padding(horizontal=15.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
-        if(radio)Box(Modifier.size(17.dp).border(1.5.dp,p.muted,CircleShape).semantics{contentDescription="Preference unavailable"})
         if(icon!=null)NetworkGlyph(icon,p.muted,Modifier.size(19.dp))
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
             Text(title,fontSize=12.5.sp,lineHeight=15.sp,color=p.ink,fontWeight=FontWeight.Medium)
             Text(detail,fontSize=10.5.sp,lineHeight=13.sp,color=p.muted)
         }
-        if(toggle) NetworkSwitch(false,false,{}) else if(!radio&&value.isNotEmpty())Text(value,Modifier.widthIn(max=101.dp),fontSize=11.sp,lineHeight=13.sp,color=if(accentValue)p.accent else p.muted,textAlign=TextAlign.End)
-        if(chevron)NetworkGlyph("chevron",p.muted,Modifier.size(10.dp))
+        if(toggle||radio) PhoneCapabilityStatus(value)
+        else if(value.isNotEmpty())Text(value,Modifier.widthIn(max=101.dp),fontSize=11.sp,lineHeight=13.sp,color=if(accentValue)p.accent else p.muted,textAlign=TextAlign.End)
+        NetworkGlyph("chevron",p.muted,Modifier.size(10.dp))
     }
+}
+/** A read-only capability is not an off toggle or unselected radio. */
+@Composable internal fun PhoneCapabilityStatus(label:String){
+    val p=phonePalette(); val shape=RoundedCornerShape(5.dp)
+    Text(label,Modifier.widthIn(max=92.dp).clip(shape).background(p.chip).padding(horizontal=6.dp,vertical=4.dp),
+        fontSize=10.sp,lineHeight=13.sp,color=p.muted,textAlign=TextAlign.End)
 }
 @Composable internal fun NetworkSwitch(checked:Boolean,enabled:Boolean,onChange:(Boolean)->Unit){
     val p=phonePalette();val shape=CircleShape
-    Box(Modifier.width(39.dp).height(24.dp).clip(shape).background(if(checked&&enabled)p.accent else p.chip).border(0.65.dp,p.border,shape)
-        .then(if(enabled)Modifier.toggleable(value=checked,role=Role.Switch,onValueChange=onChange)else Modifier.semantics{contentDescription="System-managed; status unavailable"}).padding(2.dp),contentAlignment=if(checked&&enabled)Alignment.CenterEnd else Alignment.CenterStart){
-        Box(Modifier.size(20.dp).clip(shape).background(if(checked&&enabled)Color.White else p.card).border(0.55.dp,p.border,shape))
+    Box(Modifier.width(39.dp).height(24.dp).clip(shape).background(if(checked)p.accent else p.chip).border(0.65.dp,p.border,shape)
+        .then(if(enabled)Modifier.toggleable(value=checked,role=Role.Switch,onValueChange=onChange)else Modifier.semantics{contentDescription=if(checked)"On; editing unavailable" else "Off; editing unavailable"}).padding(2.dp),contentAlignment=if(checked)Alignment.CenterEnd else Alignment.CenterStart){
+        Box(Modifier.size(20.dp).clip(shape).background(if(checked)Color.White else p.card).border(0.55.dp,p.border,shape))
     }
 }
 @Composable internal fun NetworkGlyph(name:String,color:Color,modifier:Modifier){

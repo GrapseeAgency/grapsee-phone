@@ -7,6 +7,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.TelecomManager
@@ -33,6 +35,7 @@ internal object CallSession {
     var service: PhoneInCallService? = null
     var audio by mutableStateOf<CallAudioState?>(null)
     var addAllowed by mutableStateOf(false)
+    var keypadRequested by mutableStateOf(false)
     fun changed() { revision++ }
 }
 
@@ -40,12 +43,26 @@ class PhoneInCallService : InCallService() {
     private val callbacks = mutableMapOf<Call, Call.Callback>()
     private val notificationId = 8232
     private val channelId = PhoneRole.CALL_CHANNEL_ID
-    private var lastIncoming = false
+    private var lastIncoming: Set<Call> = emptySet()
+    private val handler = Handler(Looper.getMainLooper())
+    private var roleHeld = false
+    // Telecom normally unbinds after role loss. Clear our transient session promptly even if
+    // the unbind/callback is delayed, while observing only the role (not user call history).
+    private val roleWatch = object : Runnable {
+        override fun run() {
+            if (callbacks.isEmpty() || CallSession.service !== this@PhoneInCallService) return
+            val held = PhoneRole.isDefault(this@PhoneInCallService)
+            if (held != roleHeld) update()
+            handler.postDelayed(this, 500)
+        }
+    }
     private val nm get() = getSystemService(NotificationManager::class.java)
 
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         CallSession.service = this
+        handler.removeCallbacks(roleWatch)
+        handler.post(roleWatch)
         CallSession.audio = callAudioState
         CallSession.addAllowed = canAddCall()
         val callback = object : Call.Callback() {
@@ -59,44 +76,48 @@ class PhoneInCallService : InCallService() {
         callbacks[call] = callback
         call.registerCallback(callback)
         update()
-        if (call.state != Call.STATE_RINGING || !PhoneRole.canNotify(this)) openCallUi()
+        if (call.state != Call.STATE_RINGING) openCallUi()
     }
 
     override fun onCallRemoved(call: Call) {
         callbacks.remove(call)?.let { call.unregisterCallback(it) }
+        if (callbacks.isEmpty()) handler.removeCallbacks(roleWatch)
         update()
         super.onCallRemoved(call)
     }
 
-    override fun onBringToForeground(showDialpad: Boolean) { openCallUi() }
+    override fun onBringToForeground(showDialpad: Boolean) {
+        if (PhoneRole.isDefault(this)) CallSession.keypadRequested = showDialpad
+        openCallUi()
+    }
 
     override fun onCanAddCallChanged(canAddCall: Boolean) {
         super.onCanAddCallChanged(canAddCall)
-        CallSession.addAllowed = PhoneRole.isDefault(this) && canAddCall
+        if (CallSession.service === this) CallSession.addAllowed = PhoneRole.isDefault(this) && canAddCall
     }
 
     @Suppress("DEPRECATION")
     override fun onCallAudioStateChanged(audioState: CallAudioState) {
         super.onCallAudioStateChanged(audioState)
-        if (PhoneRole.isDefault(this)) CallSession.audio = audioState
+        if (CallSession.service === this && PhoneRole.isDefault(this)) CallSession.audio = audioState
     }
 
     @Suppress("DEPRECATION")
     internal fun toggleMute() {
-        if (!PhoneRole.isDefault(this) || CallSession.calls.none { it.state == Call.STATE_ACTIVE }) return
+        if (CallSession.service !== this || !PhoneRole.isDefault(this) || CallSession.calls.none { it.state == Call.STATE_ACTIVE }) return
         val audio = CallSession.audio ?: return
         setMuted(!audio.isMuted)
     }
 
     @Suppress("DEPRECATION")
     internal fun chooseAudioRoute(route: Int) {
-        if (!PhoneRole.isDefault(this) || CallSession.calls.none { it.state == Call.STATE_ACTIVE }) return
+        if (CallSession.service !== this || !PhoneRole.isDefault(this) || CallSession.calls.none { it.state == Call.STATE_ACTIVE }) return
         val audio = CallSession.audio ?: return
         if (audio.supportedRouteMask and route == route) setAudioRoute(route)
     }
 
     private fun openCallUi() {
-        if (!PhoneRole.isDefault(this) || CallSession.calls.isEmpty()) return
+        if (CallSession.service !== this || !PhoneRole.isDefault(this) || CallSession.calls.isEmpty()) return
         runCatching {
             startActivity(Intent(this, TelecomCallActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -104,11 +125,20 @@ class PhoneInCallService : InCallService() {
     }
 
     private fun update() {
-        val active = if (PhoneRole.isDefault(this)) callbacks.keys.filter { it.state != Call.STATE_DISCONNECTED } else emptyList()
+        if (CallSession.service !== this) return
+        roleHeld = PhoneRole.isDefault(this)
+        val active = if (roleHeld) callbacks.keys.filter { it.state != Call.STATE_DISCONNECTED } else emptyList()
         CallSession.calls = active
         CallSession.addAllowed = active.isNotEmpty() && canAddCall()
         CallSession.changed()
-        if (active.isEmpty()) { lastIncoming = false; nm?.cancel(notificationId); return }
+        if (active.isEmpty()) {
+            lastIncoming = emptySet()
+            CallSession.audio = null
+            CallSession.keypadRequested = false
+            nm?.cancel(notificationId)
+            return
+        }
+        if (CallSession.audio == null) CallSession.audio = callAudioState
         val manager = nm ?: return
         // Telecom retains responsibility for ringing. Notification does not play a duplicate ringtone.
         val channel = NotificationChannel(channelId, "Phone calls", NotificationManager.IMPORTANCE_HIGH)
@@ -117,7 +147,9 @@ class PhoneInCallService : InCallService() {
         channel.enableVibration(false)
         channel.lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         manager.createNotificationChannel(channel)
-        val incoming = active.any { it.state == Call.STATE_RINGING }
+        val ringing = active.filter { it.state == Call.STATE_RINGING }.toSet()
+        val incoming = ringing.isNotEmpty()
+        val newlyRinging = ringing.any { it !in lastIncoming }
         val pending = PendingIntent.getActivity(this, 0,
             Intent(this, TelecomCallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -129,21 +161,31 @@ class PhoneInCallService : InCallService() {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(pending)
             .setOngoing(true)
-            .setOnlyAlertOnce(!incoming || lastIncoming)
-        if (incoming && !lastIncoming && PhoneRole.canShowFullScreen(this)) builder.setFullScreenIntent(pending, true)
-        lastIncoming = incoming
-        runCatching { manager.notify(notificationId, builder.build()) }
+            .setOnlyAlertOnce(!newlyRinging)
+        if (newlyRinging && PhoneRole.canShowFullScreen(this)) builder.setFullScreenIntent(pending, true)
+        lastIncoming = ringing
+        // If user disabled notifications, try the ordinary Telecom UI entry point. The OS may
+        // still block a background launch; do not circumvent that restriction.
+        if (!PhoneRole.canNotify(this)) {
+            manager.cancel(notificationId)
+            if (newlyRinging) openCallUi()
+        } else runCatching { manager.notify(notificationId, builder.build()) }
+            .onFailure { if (newlyRinging) openCallUi() }
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(roleWatch)
         callbacks.forEach { (call, callback) -> call.unregisterCallback(callback) }
         callbacks.clear()
-        CallSession.calls = emptyList()
-        CallSession.audio = null
-        CallSession.service = null
-        CallSession.addAllowed = false
-        CallSession.changed()
-        nm?.cancel(notificationId)
+        if (CallSession.service === this) {
+            CallSession.calls = emptyList()
+            CallSession.audio = null
+            CallSession.service = null
+            CallSession.addAllowed = false
+            CallSession.keypadRequested = false
+            CallSession.changed()
+            nm?.cancel(notificationId)
+        }
         super.onDestroy()
     }
 }

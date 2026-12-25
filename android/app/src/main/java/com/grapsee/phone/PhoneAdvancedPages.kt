@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.sp
     val descriptions=mapOf(
         "caller-id" to "Caller ID presentation is managed by your carrier and Android. Grapsee does not modify network caller-ID settings.",
         "assisted" to "Grapsee requires an exact reviewed number. It never guesses a country code or strips an international trunk prefix automatically.",
-        "redial" to "Automatic redial is not enabled. Every outgoing call requires a deliberate number review.",
+        "redial" to "Automatic redial is not implemented. Every outgoing call requires a deliberate number review.",
         "stk" to "SIM Toolkit menus are provided by the system and carrier. Grapsee does not send carrier commands.",
         "broadcasts" to "Cell broadcasts and public safety alerts are controlled by Android and your carrier. Grapsee does not modify or silence emergency alerts.",
         "fdn" to "Fixed dialing restrictions are provided by the SIM/carrier. Grapsee does not read or change the FDN list or its PIN.",
@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.sp
                 AdvancedDivider()
                 AdvancedRow("callerid","Show My Caller ID","Network controlled · Status not exposed",onClick={panel="caller-id"})
                 AdvancedDivider()
-                AdvancedRow("assist","Assisted Dialing","International number reviewed explicitly",toggle=true,onClick={panel="assisted"})
+                AdvancedRow("assist","Assisted Dialing","Unavailable · International number reviewed explicitly",toggle=true,onClick={panel="assisted"})
                 AdvancedDivider()
                 AdvancedRow("redial","Auto-Redial","Unavailable · Calls require review",toggle=true,onClick={panel="redial"})
             }
@@ -80,7 +80,7 @@ import androidx.compose.ui.unit.sp
                 AdvancedRow("fdn","Fixed Dialing Numbers (FDN)","SIM-controlled dialing restrictions",onClick={panel="fdn"})
             }
             AdvancedGroup("DIAGNOSTICS & SYSTEM"){
-                AdvancedRow("meter","Call Quality Diagnostics","Local app and phone-role capability status",toggle=true,onClick={panel="quality"})
+                AdvancedRow("meter","Call Quality Diagnostics","Local app and phone-role capability status",onClick={panel="quality"})
                 AdvancedDivider()
                 AdvancedRow("file","Export Call Logs & Settings","Save reviewed history or a local settings summary",onClick={panel="export"})
                 AdvancedDivider()
@@ -250,10 +250,8 @@ import androidx.compose.ui.unit.sp
             Text(title,color=p.ink,fontSize=12.6.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
             Text(detail,color=p.muted,fontSize=10.5.sp,lineHeight=14.sp)
         }
-        if(toggle)Box(Modifier.size(35.dp,21.dp).clip(CircleShape).background(p.chip).border(0.65.dp,p.border,CircleShape)
-            .semantics{contentDescription="$title unavailable"},contentAlignment=Alignment.CenterStart){
-            Box(Modifier.padding(start=2.dp).size(17.dp).clip(CircleShape).background(p.card).border(0.55.dp,p.border,CircleShape))
-        }else AdvancedGlyph("chevron",p.muted.copy(alpha=0.55f),Modifier.size(14.dp))
+        if(toggle) PhoneCapabilityStatus("Unavailable")
+        AdvancedGlyph("chevron",p.muted.copy(alpha=0.55f),Modifier.size(14.dp))
     }
 }
 @Composable private fun AboutInfo(title:String,detail:String,value:String){

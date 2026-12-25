@@ -51,7 +51,7 @@ internal fun voicemailEntries(history:List<DisplayCall>?):List<DisplayCall>? =
 ) {
     val p=phonePalette()
     val entries=voicemailEntries(history)
-    var filter by rememberSaveable{mutableIntStateOf(0)}
+    var filter by rememberSaveable{mutableIntStateOf(2)}
     var query by rememberSaveable{mutableStateOf("")}
     var searching by rememberSaveable{mutableStateOf(false)}
     var selected by remember{mutableStateOf<DisplayCall?>(null)}
@@ -68,7 +68,7 @@ internal fun voicemailEntries(history:List<DisplayCall>?):List<DisplayCall>? =
         if(detail && selectedLineKey!=null && currentLine==null){selectedLineKey=null;onDetail(false)}
     }
     val visible=entries.orEmpty().filter{
-        (names[it.number]?.name?:it.title).contains(query,true)||it.number.contains(query)||it.detail.contains(query,true)
+        query.isBlank() || phoneSearchMatches(query,names[it.number]?.name?:it.title,it.number,it.detail,it.carrier)
     }
     Column(modifier.background(p.page).testTag(if(detail)"voicemailDetail" else "voicemailInbox")){
         // Inbox title is left-aligned; only the detail page has a back arrow.
@@ -82,7 +82,7 @@ internal fun voicemailEntries(history:List<DisplayCall>?):List<DisplayCall>? =
                 if(!detail) Text(if(entries==null)"Carrier voicemail" else "${entries.size} history entries",
                     color=p.muted,fontSize=11.sp,lineHeight=14.sp)
             }
-            if(!detail)VoiceIcon("search","Search voicemail",onClick={searching=!searching;if(!searching)query=""})
+            if(!detail)VoiceIcon("search","Search voicemail",onClick={searching=!searching;if(searching)filter=2 else query=""})
             else VoiceIcon("star","Saving voicemail unavailable",onClick={panel="saved"})
             VoiceIcon("overflow","Voicemail options",onClick={panel="options"})
         }

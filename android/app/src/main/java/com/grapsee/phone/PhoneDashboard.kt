@@ -236,7 +236,8 @@ data class DisplayCall(
     requestRoleInfo:(()->Unit)?=null,requestRoleHelp:(()->Unit)?=null,
     requestCalling:(()->Unit)?=null, requestHistory:(()->Unit)?=null, stopHistory:(()->Unit)?=null,
     requestNotifications:(()->Unit)?=null, requestFullScreen:(()->Unit)?=null,
-    nativeCalls:List<DisplayCall>?=null, historyLoading:Boolean=false,roleStatus:String=""
+    nativeCalls:List<DisplayCall>?=null, historyLoading:Boolean=false,roleStatus:String="",
+    onMyCard:()->Unit=onContacts,flaggedNumbers:Set<String>?=null
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableIntStateOf(0) }
@@ -256,7 +257,7 @@ data class DisplayCall(
     val filters=listOf("All",if(missed>0) "Missed [$missed]" else "Missed","Contacts","Non-spam","Spam","Voicemail")
     val calls=source.orEmpty().filter { c ->
         (c.title.contains(query,true)||c.number.contains(query)||c.detail.contains(query,true)) &&
-            when(selected){1->c.missed;2->c.contact;3->false;4->c.spam;5->false;else->true}
+            when(selected){1->c.missed;2->c.contact;3->false;4->flaggedNumbers?.contains(c.number)==true;5->false;else->true}
     }
     Column(modifier.background(p.page)) {
         Row(Modifier.padding(start=15.dp,end=15.dp,top=9.dp,bottom=15.dp).fillMaxWidth()
@@ -338,6 +339,7 @@ data class DisplayCall(
                     }
                 }
                 if(calls.isNotEmpty()) {
+                    if(selected==4)Text("Your local flags only. These numbers are not verified spam.",color=p.muted,fontSize=12.sp,modifier=Modifier.padding(top=12.dp))
                     calls.groupBy{it.group}.entries.forEachIndexed { index,(group,entries)->
                         Row(Modifier.fillMaxWidth().padding(start=15.dp,top=17.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
                             Text(group,color=p.ink,fontWeight=FontWeight.Medium,fontSize=13.sp,modifier=Modifier.weight(1f).semantics{heading()})
@@ -358,7 +360,9 @@ data class DisplayCall(
                             source!=null && selected==0 -> "No recent calls"
                             source!=null && selected in 1..2 -> "No matching calls"
                             selected==5 -> "Carrier voicemail"
-                            selected==4 -> "Spam protection unavailable"
+                            selected==4 && flaggedNumbers==null -> "Local flags unavailable"
+                            selected==4 && source==null -> "Call history unavailable"
+                            selected==4 -> "No matching locally flagged calls"
                             selected==2 -> "No saved contacts"
                             source!=null && query.isNotBlank() -> "No matching calls"
                             historyLoading -> "Loading call history…"
@@ -369,7 +373,8 @@ data class DisplayCall(
                         Spacer(Modifier.height(5.dp))
                         Text(when {
                             selected==5 -> "Check voicemail using your carrier’s supported service."
-                            selected==3 || selected==4 -> "No spam classification service is enabled."
+                            selected==3 -> "No verified non-spam classification service is available."
+                            selected==4 -> "Only your manually flagged numbers can appear here. No automated classification is connected."
                             source!=null -> "Actual incoming, outgoing and missed calls recorded by Android appear here."
                             selected==2 -> "Save a name and number on the keypad to add it here."
                             historyLoading -> "Reading your device call log."
@@ -415,7 +420,7 @@ data class DisplayCall(
                         "profile" -> {
                             Text("No account is required. Saved numbers are kept on this device.")
                             TextButton(onClick={panel="";onSettings()}) {Text("Phone Settings")}
-                            TextButton(onClick={panel="";onContacts()}) {Text("Local My Card")}
+                            TextButton(onClick={panel="";onMyCard()}) {Text("Local My Card")}
                             TextButton(onClick={panel="";onCallingLines()}) {Text("SIM & Calling Line")}
                             TextButton(onClick={panel="";onBlocked("")}) {Text("Blocked Numbers")}
                             TextButton(onClick={panel="";onSafety("")}) {Text("Caller ID & Spam")}

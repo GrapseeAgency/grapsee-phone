@@ -58,21 +58,24 @@ object PhoneRole {
 
     /** Only real call-capable accounts supplied by Telecom. Unavailable/unsafe voicemail strings
      * are not converted into a different number. No voicemail retrieval or automatic dialing. */
-    fun availableLines(context: Context): List<AvailableLine> {
-        if (!canPlaceCall(context)) return emptyList()
-        val manager = telecom(context) ?: return emptyList()
+    fun availableLines(context: Context): List<AvailableLine> = tryAvailableLines(context).orEmpty()
+
+    /** Null means Android could not supply the account list, distinct from a genuine empty list. */
+    fun tryAvailableLines(context: Context): List<AvailableLine>? {
+        if (!canPlaceCall(context)) return null
+        val manager = telecom(context) ?: return null
         val lines = runCatching {
-            manager.callCapablePhoneAccounts.mapNotNull { handle ->
-                if (!canPlaceCall(context)) return emptyList()
-                val account = manager.getPhoneAccount(handle) ?: return@mapNotNull null
-                val label = account.label?.toString()?.trim()?.takeIf { it.isNotBlank() }
-                    ?: return@mapNotNull null
+            manager.callCapablePhoneAccounts.mapIndexed { index, handle ->
+                if (!canPlaceCall(context)) return null
+                val account = manager.getPhoneAccount(handle)
+                val label = account?.label?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                    ?: "Calling account ${index+1} (label unavailable)"
                 val voicemail = runCatching { manager.getVoiceMailNumber(handle) }.getOrNull()
                     ?.let(DialRules::normalize)
                 AvailableLine(handle, label, voicemail)
             }
-        }.getOrDefault(emptyList())
-        return if (canPlaceCall(context)) lines else emptyList()
+        }.getOrNull()
+        return if (canPlaceCall(context)) lines else null
     }
 
     /** Leave OS account selection to Telecom unless user explicitly selected an available handle. */
@@ -86,6 +89,7 @@ object PhoneRole {
                 extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, account)
             }
             // Telecom chooses system emergency routing. No ACTION_CALL or direct emergency intent.
+            if (!canPlaceCall(context)) return false
             manager.placeCall(Uri.fromParts("tel", number, null), extras)
             true
         }.getOrDefault(false)

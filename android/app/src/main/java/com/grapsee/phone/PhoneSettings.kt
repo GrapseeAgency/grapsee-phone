@@ -59,7 +59,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
  * OS status and navigation bars remain genuine, not reconstructed. */
 @Composable internal fun PhoneSettings(
     readiness:DialerReadiness?,lines:List<AvailableLine>,profile:LocalPhoneProfile,
-    onOpen:(String)->Unit,onMyCard:()->Unit,onBack:()->Unit,modifier:Modifier=Modifier
+    onOpen:(String)->Unit,onMyCard:()->Unit,onBack:()->Unit,modifier:Modifier=Modifier,linesUnavailable:Boolean=false
 ){
     val p=phonePalette()
     var search by rememberSaveable{mutableStateOf(false)}
@@ -83,6 +83,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                         }
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                             Text(when {
+                                readiness?.isDefault==true && readiness.canCall && linesUnavailable -> "Phone Account · Calling lines unavailable"
                                 readiness?.isDefault==true && readiness.canCall -> "Phone Account · ${lines.size} calling ${if(lines.size==1)"line" else "lines"}"
                                 readiness?.isDefault==true -> "Phone Account · Calling unavailable"
                                 else -> "Phone Account · Local"
@@ -218,7 +219,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
         confirmButton={TextButton(onClick={sheet=""}){Text("Close")}})
 }
 
-@Composable internal fun PhoneAboutDiagnostics(diagnostics:Boolean,readiness:DialerReadiness?,lineCount:Int,onBack:()->Unit,
+@Composable internal fun PhoneAboutDiagnostics(diagnostics:Boolean,readiness:DialerReadiness?,lineCount:Int?,onBack:()->Unit,
     onSettings:()->Unit,modifier:Modifier=Modifier,setup:@Composable ()->Unit={}){
     val p=phonePalette();val context=LocalContext.current
     val version=remember(context){runCatching{
@@ -227,7 +228,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
         "${info.versionName?: "Unknown"} (build ${if(Build.VERSION.SDK_INT>=28)info.longVersionCode else info.versionCode.toLong()})"
     }.getOrDefault("Version unavailable")}
     var copied by remember{mutableStateOf(false)}
-    val summary="Grapsee Phone $version · Android API ${Build.VERSION.SDK_INT} · Default phone: ${readiness?.isDefault==true} · Calling: ${readiness?.canCall==true} · History enabled: ${readiness?.canReadHistory==true} · Notifications: ${readiness?.canNotify==true} · Calling accounts: $lineCount"
+    val summary="Grapsee Phone $version · Android API ${Build.VERSION.SDK_INT} · Default phone: ${readiness?.isDefault==true} · Calling: ${readiness?.canCall==true} · History enabled: ${readiness?.canReadHistory==true} · Notifications: ${readiness?.canNotify==true} · Calling accounts: ${lineCount?:"unavailable"}"
     Column(modifier.fillMaxSize().background(p.page)){
         FeatureHeader(if(diagnostics)"Advanced / Diagnostics" else "About Grapsee Phone",onBack,firstIcon="info",firstLabel="Phone information",onFirst=onSettings)
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=14.5.dp),
@@ -246,7 +247,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                     FeatureDivider();FeatureStatusRow("Call history",if(readiness?.canReadHistory==true)"Opted in" else "Off or unavailable")
                     FeatureDivider();FeatureStatusRow("Call notifications",if(readiness?.canNotify==true)"Available" else "Unavailable")
                     FeatureDivider();FeatureStatusRow("Full-screen delivery",if(readiness?.fullScreen==true)"System allows" else "Unavailable")
-                    FeatureDivider();FeatureStatusRow("Calling accounts returned",lineCount.toString())
+                    FeatureDivider();FeatureStatusRow("Calling accounts returned",lineCount?.toString()?:"Unavailable")
                 }
                 setup()
                 FeatureSection("LOCAL DIAGNOSTICS")
@@ -315,12 +316,8 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
             Text(title,color=p.ink,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Medium)
             Text(detail,color=p.muted,fontSize=10.5.sp,lineHeight=14.sp)
         }
-        if(switch)Box(Modifier.size(40.dp,23.dp).clip(CircleShape).background(p.chip).border(0.7.dp,p.border,CircleShape)
-            .semantics{contentDescription="$title unavailable"},contentAlignment=Alignment.CenterStart){
-            Box(Modifier.padding(start=2.dp).size(19.dp).clip(CircleShape).background(p.card).border(0.55.dp,p.border,CircleShape))
-        }else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-            Text(value,fontSize=10.5.sp,color=p.muted);PhoneSettingGlyph("down",p.muted,Modifier.size(10.dp))
-        }
+        PhoneCapabilityStatus(if(switch)"Unavailable" else value)
+        PhoneSettingGlyph("info",p.muted,Modifier.size(14.dp))
     }
 }
 @Composable private fun RecordingAction(label:String,icon:String,modifier:Modifier=Modifier){

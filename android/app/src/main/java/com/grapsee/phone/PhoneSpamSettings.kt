@@ -61,7 +61,7 @@ internal fun scanLocalSpam(history:List<DisplayCall>,flags:Set<String>,now:Long)
         busy=true
         scope.launch {
             val saved=withContext(Dispatchers.IO){runCatching{store.setEnabled(value)}.getOrDefault(false)}
-            if(saved)enabled=value else notice="Could not save local warning preference."
+            if(saved){enabled=value;notice=""}else notice="Could not save local warning preference."
             busy=false
         }
     }
@@ -81,22 +81,22 @@ internal fun scanLocalSpam(history:List<DisplayCall>,flags:Set<String>,now:Long)
         NetworkBody(Modifier.weight(1f)){
             NetworkSection("PROTECTION & IDENTIFICATION",top=2)
             NetworkCard{
-                NetworkManaged("Caller ID & Spam Protection","No verified caller reputation or identity database.",toggle=true,action={info="Caller ID & Spam Protection"})
+                NetworkManaged("Caller ID & Spam Protection","No verified caller reputation or identity database.",value="Unavailable",toggle=true,action={info="Caller ID & Spam Protection"})
                 NetworkDivider()
                 Row(Modifier.fillMaxWidth().heightIn(min=49.dp).padding(horizontal=15.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                     Column(Modifier.weight(1f)){
                         Text("Warn About Suspected Spam",fontSize=12.5.sp,lineHeight=15.sp,color=p.ink,fontWeight=FontWeight.Medium)
                         Text("Show an in-app warning for numbers you personally flagged.",fontSize=10.5.sp,lineHeight=13.sp,color=p.muted)
                     }
-                    NetworkSwitch(enabled,ready&&!busy,{toggle(it)})
+                    if(ready)NetworkSwitch(enabled,!busy,{toggle(it)})else PhoneCapabilityStatus("Unavailable")
                 }
-                NetworkDivider();NetworkManaged("Verified Business Calls","No verified enterprise badges or directory service.",toggle=true,action={info="Verified Business Calls"})
+                NetworkDivider();NetworkManaged("Verified Business Calls","No verified enterprise badges or directory service.",value="Unavailable",toggle=true,action={info="Verified Business Calls"})
             }
             NetworkSection("BLOCKING RULES")
             NetworkCard{
-                NetworkManaged("Block Private & Hidden Numbers","Automatic hidden-caller blocking unavailable.",toggle=true,action={info="Block Private & Hidden Numbers"})
-                NetworkDivider();NetworkManaged("Block International Robocalls","No automatic international reputation or robocall rules.",toggle=true,action={info="Block International Robocalls"})
-                NetworkDivider();NetworkManaged("Auto-Send Spam to Voicemail","Automatic voicemail routing unavailable.",toggle=true,action={info="Auto-Send Spam to Voicemail"})
+                NetworkManaged("Block Private & Hidden Numbers","Automatic hidden-caller blocking unavailable.",value="Unavailable",toggle=true,action={info="Block Private & Hidden Numbers"})
+                NetworkDivider();NetworkManaged("Block International Robocalls","No automatic international reputation or robocall rules.",value="Unavailable",toggle=true,action={info="Block International Robocalls"})
+                NetworkDivider();NetworkManaged("Auto-Send Spam to Voicemail","Automatic voicemail routing unavailable.",value="Unavailable",toggle=true,action={info="Auto-Send Spam to Voicemail"})
                 NetworkDivider();NetworkManaged("Blocked Numbers","Review individual numbers in Android's blocklist.","block",value="Manage",action=onOpenBlocked)
             }
             NetworkSection("LOCAL DATABASE & PRIVACY")
@@ -120,7 +120,7 @@ internal fun scanLocalSpam(history:List<DisplayCall>,flags:Set<String>,now:Long)
                 }
                 scan?.takeIf{history!=null}?.let{result->
                     NetworkDivider();Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                        Text("Scanned ${result.reviewed} calls · ${result.matched} local matches",fontSize=12.sp,color=p.ink,fontWeight=FontWeight.Medium)
+                        Text("Reviewed ${result.reviewed} calls with available numbers · ${result.matched} local matches",fontSize=12.sp,color=p.ink,fontWeight=FontWeight.Medium)
                         Text("Matches reflect your own unverified labels, not verified fraud findings.",fontSize=10.5.sp,color=p.muted)
                         result.numbers.forEach{Text(it,fontSize=11.5.sp,color=p.ink)}
                     }

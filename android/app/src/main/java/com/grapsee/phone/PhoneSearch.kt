@@ -81,7 +81,7 @@ private data class PhoneNoteResult(val number:String,val title:String,val text:S
     }
 
     val favoriteNumbers=favorites.order.toSet()
-    val contacts=remember(lines,query,favorites,metadata){lines.filter{phoneSearchMatches(query,it.name,it.number,metadata[it.number]?.group.orEmpty(),metadata[it.number]?.label.orEmpty(),metadata[it.number]?.secondaryNumber.orEmpty())}
+    val contacts=remember(lines,query,favorites,metadata){lines.filter{phoneSearchMatches(query,it.name,it.number,metadata[it.number]?.group.orEmpty(),metadata[it.number]?.label.orEmpty(),metadata[it.number]?.secondaryNumber.orEmpty(),metadata[it.number]?.email.orEmpty(),metadata[it.number]?.secondaryLabel.orEmpty())}
         .sortedWith(compareBy<SavedLine>{it.number !in favoriteNumbers}.thenBy{it.name.lowercase()})}
     val history=remember(calls,query,localByNumber){calls.orEmpty().filter{
         phoneSearchMatches(query,it.title,it.number,it.detail,it.carrier,localByNumber[it.number]?.name.orEmpty())

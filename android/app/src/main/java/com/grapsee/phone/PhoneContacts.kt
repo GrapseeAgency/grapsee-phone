@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
     profile:LocalPhoneProfile, onOpen:(String)->Unit,onCall:(String)->Unit,
     onAdd:()->Unit,onProfile:(LocalPhoneProfile)->Unit,onSearch:(String)->Unit,
     onRemove:(String)->Unit,onUse:(String)->Unit,
-    modifier:Modifier=Modifier,warning:String=""
+    modifier:Modifier=Modifier,warning:String="",editProfileRequest:Int=0,onProfileRequestHandled:()->Unit={}
 ) {
     val p=phonePalette()
     var search by rememberSaveable { mutableStateOf("") }
@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
         (filter!="Favorites" || it.number in favoriteNumbers) &&
         (filter!="Groups / Labels" || (if(group.isBlank()) metadata[it.number]?.group.orEmpty().isNotBlank() else metadata[it.number]?.group==group)) &&
         filter!="GrapMail Synced" &&
-        (search.isBlank() || it.name.contains(search,true)||it.number.contains(search,true)||metadata[it.number]?.secondaryNumber.orEmpty().contains(search,true)||metadata[it.number]?.group.orEmpty().contains(search,true))
+        (search.isBlank() || phoneSearchMatches(search,it.name,it.number,metadata[it.number]?.secondaryNumber.orEmpty(),metadata[it.number]?.group.orEmpty(),metadata[it.number]?.label.orEmpty()))
     }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER){it.name})
     val sections=filtered.groupBy { it.name.trim().firstOrNull()?.uppercaseChar()?.takeIf { c -> c.isLetter() }?.toString() ?: "#" }.toList()
     val listState=rememberLazyListState()
@@ -64,6 +64,10 @@ import kotlinx.coroutines.launch
     val singleIndex=sections.mapIndexed { i, pair -> pair.first to i+1 }.toMap()
     val indexLetters=(('A'..'Z').map{it.toString()}+sections.map{it.first}).distinct()
     fun editProfile(){editName=profile.name;editEmail=profile.email;panel="profile"}
+    LaunchedEffect(editProfileRequest) {
+        if(editProfileRequest>0){editProfile();onProfileRequestHandled()}
+    }
+    val validatedProfile=LocalPhoneProfile(editName,editEmail).validated()
     Column(modifier.fillMaxSize().background(p.page)) {
         Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -175,7 +179,8 @@ import kotlinx.coroutines.launch
                 "profile"->{
                     Text("Your profile is stored only on this device.")
                     OutlinedTextField(editName,{if(it.length<=80)editName=it},label={Text("Name")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                    OutlinedTextField(editEmail,{if(it.length<=160)editEmail=it},label={Text("Email (optional)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(editEmail,{if(it.length<=254)editEmail=it},label={Text("Email (optional)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    if(validatedProfile==null) Text("Check the name (up to 40 characters) and email address.",color=p.danger)
                 }
                 "groups"->{
                     if(groups.isEmpty()) Text("No contact groups yet. Add labels in a contact's details.")
@@ -199,8 +204,8 @@ import kotlinx.coroutines.launch
                 }
             }
         },
-        confirmButton={TextButton(onClick={
-            if(panel=="profile")onProfile(LocalPhoneProfile(editName.trim(),editEmail.trim()))
+        confirmButton={TextButton(enabled=panel!="profile" || validatedProfile!=null,onClick={
+            if(panel=="profile")onProfile(validatedProfile?:return@TextButton)
             if(panel=="remove")onRemove(selected)
             panel=""
         }){Text(when(panel){"profile"->"Save";"remove"->"Remove";else->"Close"})}},

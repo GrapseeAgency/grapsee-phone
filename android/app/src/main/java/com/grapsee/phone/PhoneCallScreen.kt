@@ -85,6 +85,18 @@ private fun permittedName(call:Call,locked:Boolean):String =
     if(!locked && call.details.callerDisplayNamePresentation==TelecomManager.PRESENTATION_ALLOWED)
         call.details.callerDisplayName?.take(80).orEmpty() else ""
 
+/** Pending account selection and ringing take precedence over held or active sessions.
+ * The displayed active leg is preferred over an unrelated held conference. */
+internal fun displayCallPriority(state:Int,conference:Boolean):Int = when(state) {
+    Call.STATE_RINGING -> 0
+    Call.STATE_SELECT_PHONE_ACCOUNT -> 1
+    Call.STATE_DIALING,Call.STATE_CONNECTING -> 2
+    Call.STATE_ACTIVE -> if(conference) 3 else 4
+    Call.STATE_HOLDING -> 5
+    Call.STATE_DISCONNECTING,Call.STATE_DISCONNECTED -> 7
+    else -> 6
+}
+
 private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call in it.children} && call.state!=Call.STATE_DISCONNECTED
 
 @Composable private fun callerIdentity(call:Call,locked:Boolean,revision:Int):CallerIdentity {
@@ -125,12 +137,9 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
     val revision=CallSession.revision
     val p=phonePalette()
     val roots=calls.filter{it.parent==null}
-    val call=roots.firstOrNull{it.state==Call.STATE_RINGING}
-        ?:roots.firstOrNull{it.details.hasProperty(Call.Details.PROPERTY_CONFERENCE)}
-        ?:roots.firstOrNull{it.state==Call.STATE_ACTIVE}
-        ?:roots.firstOrNull{it.state==Call.STATE_SELECT_PHONE_ACCOUNT}
-        ?:roots.firstOrNull{it.state==Call.STATE_DIALING||it.state==Call.STATE_CONNECTING}
-        ?:roots.firstOrNull() ?: calls.firstOrNull()
+    val call=(roots.ifEmpty{calls}).minByOrNull{
+        displayCallPriority(it.state,it.details.hasProperty(Call.Details.PROPERTY_CONFERENCE))
+    }
     if(call==null)return
     val state=call.state
     val conference=call.details.hasProperty(Call.Details.PROPERTY_CONFERENCE)
@@ -146,8 +155,18 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
     val elapsed=if(active||holding)formatConnectedTime(call.details.connectTimeMillis,time)else null
     var panel by remember(call,locked){mutableStateOf("")}
     var failure by remember(call){mutableStateOf("")}
+    val keypadRequested=CallSession.keypadRequested
+    LaunchedEffect(call,state,keypadRequested) {
+        if (keypadRequested && active) {
+            panel="keypad"
+            CallSession.keypadRequested=false
+        }
+        if (panel=="answer"||panel=="reply") { if(!incoming)panel="" }
+        if (panel=="keypad"||panel=="audio") { if(!active)panel="" }
+        if (panel=="split" && !conference)panel=""
+    }
     val scope=rememberCoroutineScope()
-    val canAdd=CallSession.addAllowed && !locked && !incoming && !ending
+    val canAdd=CallSession.addAllowed && !locked && (active||holding)
     val audio=CallSession.audio
     val service=CallSession.service
     val noteNumber=DialRules.normalize(identity.number)
@@ -157,7 +176,7 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
     val notes=remember(context.applicationContext){CallNoteStore(context.applicationContext)}
     val replies=remember(context.applicationContext){QuickReplyStore(context.applicationContext)}
     var replyState by remember{mutableStateOf(QuickReplyState(enabled=false))}
-    var holdToAnswer by remember{mutableStateOf(true)}
+    var holdToAnswer by remember{mutableStateOf(runCatching{PhoneInteractionStore(context.applicationContext).read().holdToAnswer}.getOrDefault(true))}
     var localSpamWarning by remember(noteNumber,locked){mutableStateOf(false)}
     DisposableEffect(replies) {
         fun refresh(){replyState=runCatching{replies.read()}.getOrDefault(QuickReplyState(enabled=false))}
@@ -197,8 +216,9 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
         if(current?.effectiveSwipe()==QuickSwipeUp.OpenReplies && responses.isNotEmpty()) panel="reply"
         else tapAnswer()
     }
+    fun nowUnlocked()= !locked && context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
     fun openNote() {
-        if(noteNumber==null||locked)return
+        if(noteNumber==null||!nowUnlocked()||!PhoneRole.isDefault(context)||!isPresent(call))return
         panel="note";noteReady=false
         scope.launch {
             val r=withContext(Dispatchers.IO){runCatching{notes.read(noteNumber)}}
@@ -206,12 +226,15 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
         }
     }
     fun mergeWith(other:Call) {
-        if(!locked && other in call.conferenceableCalls && isPresent(other))perform{call.conference(other)}
+        if(nowUnlocked() && other in call.conferenceableCalls && isPresent(other))perform{call.conference(other)}
     }
     val children=if(conference)call.children.filter{isPresent(it)}else emptyList()
     val otherRoots=roots.filter{it!=call && it.state!=Call.STATE_DISCONNECTED}
     val heading=when {
-        conference -> "ACTIVE CONFERENCE CALL"
+        conference && holding -> "CONFERENCE ON HOLD"
+        conference && active -> "ACTIVE CONFERENCE CALL"
+        conference && ending -> "ENDING CONFERENCE CALL"
+        conference -> "CONFERENCE CALL"
         incoming -> "INCOMING CALL"
         active -> "ACTIVE CALL"
         holding -> "CALL ON HOLD"
@@ -267,7 +290,7 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
                     Spacer(Modifier.height(5.dp))
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                         if(!ending)CallingIndicator(p.muted)
-                        Text(if(ending)"Ending…" else "Calling…",color=p.muted,fontSize=13.sp,lineHeight=17.sp)
+                        Text(if(ending)"Ending…" else if(state==Call.STATE_SELECT_PHONE_ACCOUNT)"Choose a calling line below" else "Calling…",color=p.muted,fontSize=13.sp,lineHeight=17.sp)
                     }
                 }
                 val subtitle=listOf(identity.subtitle,if(identity.favorite)"Favorite" else "").filter{it.isNotBlank()}.joinToString(" · ")
@@ -283,7 +306,7 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
                 if(incoming) {
                     Spacer(Modifier.height(24.dp))
                     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        CallPill("reminder","Remind me",true){panel="reminder"}
+                        CallPill("reminder","Reminders unavailable",false){}
                         CallPill("message","Message reply",responses.isNotEmpty()){panel="reply"}
                     }
                     Spacer(Modifier.height(spec.incomingGap.dp))
@@ -291,7 +314,7 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
             }
             if(conference) {
                 fun remove(child:Call) {
-                    if(!locked && isPresent(child)&&child.details.can(Call.Details.CAPABILITY_DISCONNECT_FROM_CONFERENCE))perform{child.disconnect()}
+                    if(nowUnlocked() && isPresent(child)&&child.details.can(Call.Details.CAPABILITY_DISCONNECT_FROM_CONFERENCE))perform{child.disconnect()}
                 }
                 CallPanel {
                     Text("PARTICIPANTS",color=p.muted,fontSize=12.sp,lineHeight=15.sp,modifier=Modifier.padding(horizontal=14.dp,vertical=11.dp))
@@ -322,7 +345,7 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
                         val otherIdentity=callerIdentity(other,locked,revision)
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)){Text(otherIdentity.name,color=p.ink);Text(callStateLabel(other.state),color=p.muted,fontSize=12.sp)}
-                            if(other.state==Call.STATE_HOLDING)TextButton(onClick={if(isPresent(other)&&other.state==Call.STATE_HOLDING&&other.details.can(Call.Details.CAPABILITY_HOLD))perform{other.unhold()}}){Text("Resume")}
+                            if(other.state==Call.STATE_HOLDING&&other.details.can(Call.Details.CAPABILITY_HOLD))TextButton(onClick={if(isPresent(other)&&other.state==Call.STATE_HOLDING&&other.details.can(Call.Details.CAPABILITY_HOLD))perform{other.unhold()}}){Text("Resume")}
                             if(!locked&&other in call.conferenceableCalls)TextButton(onClick={mergeWith(other)}){Text("Merge")}
                         }
                     }
@@ -333,7 +356,7 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     if(accounts.isEmpty())Text("No accessible calling lines. Android may require a carrier account.",color=p.muted)
                     accounts.forEach{account->OutlinedButton(onClick={
-                        if(call.state==Call.STATE_SELECT_PHONE_ACCOUNT && PhoneRole.availableLines(context).any{it.handle==account.handle})
+                        if(nowUnlocked() && call.state==Call.STATE_SELECT_PHONE_ACCOUNT && PhoneRole.availableLines(context).any{it.handle==account.handle})
                             perform{call.phoneAccountSelected(account.handle,false)}
                     },modifier=Modifier.fillMaxWidth(),enabled=!locked){Text(account.label)}}
                 }
@@ -367,7 +390,7 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
                     }
                 }
                 if(active && call.details.can(Call.Details.CAPABILITY_MERGE_CONFERENCE)) {
-                    TextButton(onClick={if(!locked&&call.details.can(Call.Details.CAPABILITY_MERGE_CONFERENCE))perform{call.mergeConference()}},enabled=!locked){Text("Merge conference")}
+                    TextButton(onClick={if(nowUnlocked()&&call.details.can(Call.Details.CAPABILITY_MERGE_CONFERENCE))perform{call.mergeConference()}},enabled=!locked){Text("Merge conference")}
                 }
             }
             if(failure.isNotBlank())Text(failure,color=p.danger,fontSize=12.sp,textAlign=TextAlign.Center,modifier=Modifier.padding(vertical=5.dp))
@@ -447,14 +470,14 @@ private fun isPresent(call:Call):Boolean=CallSession.calls.any{it==call || call 
                 }
                 "split"->children.filter{it.details.can(Call.Details.CAPABILITY_SEPARATE_FROM_CONFERENCE)}.forEach{child->
                     val childIdentity=callerIdentity(child,locked,revision)
-                    OutlinedButton(onClick={if(!locked&&isPresent(child)&&child.details.can(Call.Details.CAPABILITY_SEPARATE_FROM_CONFERENCE))perform{child.splitFromConference()};panel=""}){Text(childIdentity.name)}
+                    OutlinedButton(onClick={if(nowUnlocked()&&isPresent(child)&&child.details.can(Call.Details.CAPABILITY_SEPARATE_FROM_CONFERENCE))perform{child.splitFromConference()};panel=""}){Text(childIdentity.name)}
                 }
                 else->Text("Conference participants and capabilities are supplied by Android Telecom. Individual remote microphone activity and encryption status are not available.")
             }
         }
     },confirmButton={
         if(panel=="note")TextButton(onClick={
-            if(!locked&&noteNumber!=null&&noteReady&&!saving) {
+            if(nowUnlocked()&&PhoneRole.isDefault(context)&&isPresent(call)&&noteNumber!=null&&noteReady&&!saving) {
                 saving=true;val value=edited
                 scope.launch {
                     val ok=withContext(Dispatchers.IO){runCatching{notes.save(noteNumber,value)}.getOrDefault(false)}

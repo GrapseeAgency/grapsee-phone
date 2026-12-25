@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.sp
             Box(Modifier.width(45.dp),contentAlignment=Alignment.CenterStart) { PhoneListButton("back","Back",onBack) }
             Text("SIP & Internet Calling",fontSize=18.sp,lineHeight=22.sp,letterSpacing=(-0.25).sp,color=p.ink,
                 fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f).semantics{heading()})
-            PhoneListButton("plus","Add SIP Account",{panel="Add SIP Account"})
+            PhoneListButton("info","SIP account availability",{panel="SIP accounts"})
             PhoneListButton("overflow","SIP settings options",{panel="About SIP Calling"})
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
@@ -66,8 +66,7 @@ import androidx.compose.ui.unit.sp
                         Text("SIP calling over Wi-Fi or mobile data is unavailable in Grapsee.",fontSize=11.sp,lineHeight=13.5.sp,letterSpacing=0.sp,color=p.muted)
                     }
                     Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        SipUnavailableSwitch()
-                        Text("SIP unavailable",color=p.muted,fontSize=10.5.sp,lineHeight=13.sp,textAlign=TextAlign.Center)
+                        PhoneCapabilityStatus("Unavailable")
                     }
                 }
             }
@@ -89,8 +88,8 @@ import androidx.compose.ui.unit.sp
                 Row(Modifier.heightIn(min=27.dp).clip(CircleShape).border(0.75.dp,p.border,CircleShape)
                     .clickable(role=Role.Button){panel="Add SIP Account"}.padding(horizontal=14.dp,vertical=5.dp),
                     horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
-                    PhoneGlyph("plus",p.accent,Modifier.size(15.dp))
-                    Text("Add SIP Account",color=p.accent,fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
+                    PhoneGlyph("info",p.accent,Modifier.size(15.dp))
+                    Text("SIP account availability",color=p.accent,fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
                 }
             }
             SipSection("CALL ROUTING PREFERENCES")
@@ -165,21 +164,13 @@ private enum class SipTrailing { Chevron,Switch,Value }
             }
             when(trailing) {
                 SipTrailing.Chevron->SipGlyph("chevron",p.muted.copy(alpha=0.65f),Modifier.size(13.dp))
-                SipTrailing.Switch->SipUnavailableSwitch()
+                SipTrailing.Switch->PhoneCapabilityStatus("Unavailable")
                 SipTrailing.Value->if(!compact)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                     Text(value,color=p.muted,fontSize=11.5.sp,lineHeight=14.sp)
                     SipGlyph("caret",p.muted,Modifier.size(11.dp))
                 } else SipGlyph("caret",p.muted,Modifier.size(11.dp))
             }
         }
-    }
-}
-
-@Composable private fun SipUnavailableSwitch() {
-    val p=phonePalette()
-    Box(Modifier.size(width=35.dp,height=21.dp).clip(CircleShape).background(if(isSystemInDarkTheme())p.chip else Color(0xFFE1DFD8))
-        .border(0.75.dp,p.border,CircleShape).padding(2.dp).semantics{disabled();stateDescription="SIP unavailable; off"},contentAlignment=Alignment.CenterStart) {
-        Box(Modifier.size(17.dp).shadow(0.5.dp,CircleShape).background(Color.White,CircleShape))
     }
 }
 

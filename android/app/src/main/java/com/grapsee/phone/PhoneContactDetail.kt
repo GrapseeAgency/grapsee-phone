@@ -153,7 +153,10 @@ import java.time.format.FormatStyle
                     OutlinedTextField(draft.birthday,{draft=draft.copy(birthday=it.take(10))},label={Text("Birthday (YYYY-MM-DD)")},singleLine=true)
                     if(error.isNotEmpty()) Text(error,color=p.danger)
                 }
-                "note"->OutlinedTextField(noteEdit,{noteEdit=it.take(4000)},label={Text("Local call note")},minLines=3,enabled=!busy)
+                "note"-> {
+                    OutlinedTextField(noteEdit,{noteEdit=it.take(4000)},label={Text("Local call note")},minLines=3,enabled=!busy)
+                    if(notice.isNotBlank()) Text(notice,color=p.danger)
+                }
                 "line"->{
                     Text("Choose an actual available calling line. This preference is local and does not change system routing.")
                     TextButton(onClick={onSaveMeta(meta.copy(preferredLineKey=""));panel=""}){Text("Use app routing rules")}
@@ -173,7 +176,7 @@ import java.time.format.FormatStyle
     },confirmButton={
         TextButton(enabled=!busy,onClick={
             when(panel){
-                "edit"->{val checked=draft.validated();if(checked==null){error="Check the phone number, email and date."}else{onSaveMeta(checked);panel=""}}
+                "edit"->{val checked=draft.validated();if(checked==null){error=if(DialRules.inspect(draft.secondaryNumber).requiresInternationalFormat) "Remove the optional international (0) marker and enter the exact number." else "Check the phone number, email and date."}else{onSaveMeta(checked);panel=""}}
                 "note"->{busy=true;scope.launch{val ok=withContext(Dispatchers.IO){runCatching{store.save(line.number,noteEdit)}.getOrDefault(false)}
                     busy=false;if(ok){note=noteEdit;panel="";notice=""}else notice="Could not save the note."}}
                 "delete"->{panel="";onRemove()}

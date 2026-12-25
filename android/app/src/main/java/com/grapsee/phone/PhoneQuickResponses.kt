@@ -134,14 +134,17 @@ import kotlinx.coroutines.withContext
                 QuickHeading("SMART RESPONSES & AUTOMATION")
                 QuickCard {
                     Box(Modifier.padding(horizontal=14.dp)) {
-                        QuickToggleRow("Smart Reply Recommendations","Calendar-based suggestions are unavailable on this device.",false,false,minHeight=56.dp){}
+                        QuickCapabilityRow("Smart Reply Recommendations","Calendar-based suggestions are unavailable on this device.",minHeight=56.dp)
                     }
                     HorizontalDivider(color=p.border,thickness=0.55.dp)
                     Box(Modifier.padding(horizontal=14.dp)) {
-                        QuickToggleRow("Auto-Send on Repeated Decline","Automatic sending is unavailable. Choose every reply.",false,false,minHeight=43.dp){}
+                        QuickCapabilityRow("Auto-Send on Repeated Decline","Automatic sending is unavailable. Choose every reply.")
                     }
                     HorizontalDivider(color=p.border,thickness=0.55.dp)
-                    QuickChoiceRow("Default SIM for Text Replies","Android Telecom chooses the supported sending line.","System managed",false,minHeight=43.dp){}
+                    Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=7.dp)){
+                        Text("Default SIM for Text Replies",color=p.ink,fontSize=12.5.sp,fontWeight=FontWeight.Medium)
+                        Text("System managed · Android Telecom chooses the supported sending line.",color=p.muted,fontSize=11.sp,lineHeight=14.sp)
+                    }
                 }
                 QuickHeading("TRIGGER GESTURES")
                 QuickCard {
@@ -150,7 +153,7 @@ import kotlinx.coroutines.withContext
                         if(current.effectiveSwipe()==QuickSwipeUp.OpenReplies)"Open Quick Replies"else "Answer",!busy,minHeight=43.dp){panel="gesture"}
                     HorizontalDivider(color=p.border,thickness=0.55.dp)
                     Box(Modifier.padding(horizontal=14.dp)) {
-                        QuickToggleRow("Flip to Silence & Text","Sensor-triggered responses are unavailable.",false,false,minHeight=43.dp){}
+                        QuickCapabilityRow("Flip to Silence & Text","Sensor-triggered responses are unavailable.")
                     }
                 }
                 if(notice.isNotBlank())Text(notice,color=p.danger,fontSize=12.sp,modifier=Modifier.padding(top=8.dp))
@@ -183,7 +186,7 @@ import kotlinx.coroutines.withContext
                     }
                     else->{
                         Text("Grapsee's response templates stay local and never overwrite Android's canned responses.")
-                        if(current!=null)TextButton(onClick={panel="reset"},enabled=!busy){Text("Restore default templates")}
+                        if(current!=null&&panel!="reset")TextButton(onClick={panel="reset"},enabled=!busy){Text("Restore default templates")}
                         if(panel=="reset")Text("Restore only Grapsee's original templates? Your custom response edits will be replaced.")
                     }
                 }
@@ -210,6 +213,17 @@ import kotlinx.coroutines.withContext
     Column(Modifier.fillMaxWidth().shadow(1.0.dp,shape).clip(shape).background(surface).border(0.7.dp,p.border,shape),content=content)
 }
 
+@Composable private fun QuickCapabilityRow(title:String,description:String,minHeight:Dp=43.dp){
+    val p=phonePalette()
+    Row(Modifier.fillMaxWidth().heightIn(min=minHeight).padding(vertical=6.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+            Text(title,color=p.ink,fontSize=12.5.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
+            Text(description,color=p.muted,fontSize=11.sp,lineHeight=13.5.sp)
+        }
+        PhoneCapabilityStatus("Unavailable")
+    }
+}
 @Composable private fun QuickToggleRow(title:String,description:String?,checked:Boolean,enabled:Boolean,minHeight:Dp=43.dp,onToggle:(Boolean)->Unit) {
     val p=phonePalette()
     Row(Modifier.fillMaxWidth().heightIn(min=minHeight).toggleable(value=checked,enabled=enabled,role=Role.Switch,onValueChange=onToggle)

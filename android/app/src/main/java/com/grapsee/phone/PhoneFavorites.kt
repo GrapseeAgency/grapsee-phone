@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.sp
     var selected by rememberSaveable { mutableStateOf("") }
     var reorder by rememberSaveable { mutableStateOf(false) }
     val favorites=current.order.mapNotNull(savedByNumber::get)
-    val matches=favorites.filter { it.name.contains(search,ignoreCase=true)||it.number.contains(search) }
+    val matches=favorites.filter { search.isBlank() || phoneSearchMatches(search,it.name,it.number) }
     fun add(line:SavedLine){ onChange(current.copy(order=current.order+line.number));panel="" }
     fun move(number:String,offset:Int){
         val o=current.order.toMutableList()
@@ -66,7 +66,7 @@ import androidx.compose.ui.unit.sp
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.weight(1f).heightIn(min=36.dp).clip(RoundedCornerShape(9.dp)).background(p.card).border(0.65.dp,p.border,RoundedCornerShape(9.dp)).padding(horizontal=10.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
                     FavGlyph("search",p.muted,Modifier.size(17.dp))
-                    BasicTextField(search,{search=it},singleLine=true,modifier=Modifier.weight(1f).padding(start=8.dp),
+                    BasicTextField(search,{search=it.take(256)},singleLine=true,modifier=Modifier.weight(1f).padding(start=8.dp),
                         textStyle=TextStyle(color=p.ink,fontSize=12.sp),cursorBrush=SolidColor(p.accent),
                         decorationBox={ inner -> Box { if(search.isEmpty()) Text("Search favorite contacts...",fontSize=12.sp,color=p.muted,maxLines=1,overflow=TextOverflow.Ellipsis);inner() } })
                 }

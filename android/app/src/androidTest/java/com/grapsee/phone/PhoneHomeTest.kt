@@ -23,6 +23,8 @@ class PhoneHomeTest {
         ui.setContent { PhoneTheme { PhoneHome(Memory()) { error("No phone handoff") } } }
         ui.onNodeWithText("Voicemail").performClick()
         ui.onNodeWithText("Carrier Voicemail Status").assertExists()
+        ui.onNodeWithText("Voicemail history unavailable").assertExists()
+        ui.onNodeWithText("Unread").performClick()
         ui.onNodeWithText("Unread status unavailable").assertExists()
         ui.onNodeWithText("Carrier Voicemail Status").performClick()
         ui.onNodeWithText("Voicemail Detail").assertExists()
@@ -236,6 +238,42 @@ class PhoneHomeTest {
         ui.onNodeWithContentDescription("Back").performClick()
         ui.onNodeWithText("See all").performScrollTo().performClick()
         ui.onNodeWithText("Recent Calls").assertExists()
+    }
+    @Test fun unavailableCallingAccountsRequireExplicitSystemRoute() {
+        val calls=mutableListOf<String>()
+        ui.setContent { PhoneTheme { PhoneHome(Memory(),
+            readiness=DialerReadiness(true,true,true,true,false),linesUnavailable=true,
+            directCall={calls.add(it);true}) { error("No handoff expected") } } }
+        ui.onNodeWithTag("phoneTab_2").performClick()
+        ui.onNode(hasSetTextAction()).performTextReplacement("+12025550100")
+        ui.onNodeWithContentDescription("Review call").performScrollTo().performClick()
+        ui.onNodeWithText("Call number").assertIsNotEnabled()
+        ui.runOnIdle { assertTrue(calls.isEmpty()) }
+        ui.onNodeWithContentDescription("Let Android choose").performClick()
+        ui.onNodeWithText("Call number").performClick()
+        ui.runOnIdle { assertEquals(listOf("+12025550100"),calls) }
+    }
+    @Test fun roleRevocationClosesCallReviewWithoutSubmission() {
+        val readiness=mutableStateOf(DialerReadiness(true,true,true,true,false))
+        val submitted=mutableListOf<String>()
+        ui.setContent { PhoneTheme { PhoneHome(Memory(),readiness=readiness.value,
+            directCall={submitted.add(it);true}) { error("No handoff expected") } } }
+        ui.onNodeWithTag("phoneTab_2").performClick()
+        ui.onNode(hasSetTextAction()).performTextReplacement("+12025550100")
+        ui.onNodeWithContentDescription("Review call").performScrollTo().performClick()
+        ui.onNodeWithText("Call number").assertIsEnabled()
+        ui.runOnIdle { readiness.value=DialerReadiness() }
+        ui.onNodeWithText("Call number").assertDoesNotExist()
+        ui.onNode(hasSetTextAction()).assertTextContains("+12025550100")
+        ui.runOnIdle { assertTrue(submitted.isEmpty()) }
+    }
+    @Test fun homeMyCardOpensRealLocalProfileEditor() {
+        ui.setContent { PhoneTheme { PhoneHome(Memory()) { error("No call expected") } } }
+        ui.onNodeWithContentDescription("Phone profile").performClick()
+        ui.onNodeWithText("Local My Card").performClick()
+        ui.onNodeWithText("Edit My Card").assertExists()
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText("Contacts").assertExists()
     }
     private fun assertPoliteStatus(message: String) {
         val status = ui.onNode(hasText(message) and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion),

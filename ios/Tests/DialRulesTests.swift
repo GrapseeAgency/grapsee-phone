@@ -32,12 +32,35 @@ final class DialRulesTests: XCTestCase {
         XCTAssertFalse(DialRules.inspect("+1 (0) 2#").requiresInternationalFormat)
         XCTAssertNil(DialRules.normalized("+1 (0) 2#"))
     }
+    func testMalformedGroupingNeverBecomesDialable() {
+        for raw in ["(123", "123)", "1()23", "1((2))3", "(+1)23", "1( )23", "1(2(3)4)"] {
+            XCTAssertNil(DialRules.normalized(raw), raw)
+        }
+        XCTAssertEqual(DialRules.normalized("(12) (34)"), "1234")
+    }
     func testReplaceAndSort() throws {
         let a=try XCTUnwrap(DialRules.saved([],raw:"200",label:" B "))
         let b=try XCTUnwrap(DialRules.saved(a,raw:"100",label:"A"))
         XCTAssertEqual(b.map(\.name),["A","B"])
         let c=try XCTUnwrap(DialRules.saved(b,raw:"2-00",label:"C"))
         XCTAssertEqual(c.map(\.name),["A","C"])
+    }
+    func testStoredLinesRejectCorruptionInsteadOfSilentlyMergingOrNormalizing() throws {
+        let saved = [SavedLine(number: "+12025550142", name: "Example"), SavedLine(number: "001", name: "Local")]
+        XCTAssertEqual(try DialRules.validatedStoredLines(saved), saved)
+        XCTAssertThrowsError(try DialRules.validatedStoredLines(saved + [saved[0]]))
+        XCTAssertThrowsError(try DialRules.validatedStoredLines([SavedLine(number: "00-1", name: "Local")]))
+        XCTAssertThrowsError(try DialRules.validatedStoredLines([SavedLine(number: "001", name: " Local ")]))
+    }
+    func testSnapshotAssociationsRequireExistingContactAndValidKeys() {
+        let lines = [SavedLine(number: "001", name: "Local")]
+        XCTAssertTrue(DialRules.validLocalAssociations(lines: lines, favorites: ["001"], assignments: ["2":"001"], notes: ["001":"Private note"]))
+        XCTAssertFalse(DialRules.validLocalAssociations(lines: lines, favorites: ["001","001"], assignments: [:], notes: [:]))
+        XCTAssertFalse(DialRules.validLocalAssociations(lines: lines, favorites: ["002"], assignments: [:], notes: [:]))
+        XCTAssertFalse(DialRules.validLocalAssociations(lines: lines, favorites: [], assignments: ["1":"001"], notes: [:]))
+        XCTAssertFalse(DialRules.validLocalAssociations(lines: lines, favorites: [], assignments: ["2":"002"], notes: [:]))
+        XCTAssertFalse(DialRules.validLocalAssociations(lines: lines, favorites: [], assignments: [:], notes: ["002":"Old note"]))
+        XCTAssertFalse(DialRules.validLocalAssociations(lines: lines, favorites: [], assignments: [:], notes: ["001":String(repeating: "a", count: 2001)]))
     }
     func testBounded() { let all=(1...50).map { SavedLine(number:String($0),name:"Line "+String($0)) }; XCTAssertNil(DialRules.saved(all,raw:"51",label:"Full")); XCTAssertNotNil(DialRules.saved(all,raw:"50",label:"Replace")); XCTAssertNil(DialRules.saved(all,raw:"1",label:" ")); XCTAssertNil(DialRules.saved(all,raw:"1",label:"bad\nlabel")) }
 }

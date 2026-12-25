@@ -90,7 +90,7 @@ assert 'history&&!wantsHistory()' in android and 'phoneHistoryCsv(nativeCalls)' 
 export=data('android/app/src/main/java/com/grapsee/phone/PhoneExport.kt')
 assert 'rows.take(200)' in export and 'DialRules.normalize(it)==it' in export
 assert all(forbidden not in export for forbidden in ('PhoneHistory.read(', 'ContentResolver','row.title','row.carrier'))
-assert 'FavoriteStore(applicationContext)' in android and 'PhoneRole.availableLines(this@MainActivity)' in android
+assert 'FavoriteStore(applicationContext)' in android and 'PhoneRole.tryAvailableLines(this@MainActivity)' in android
 assert 'Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)' in android and 'SEND_SMS' not in android
 assert 'Calls.DURATION' in history and 'timestampMillis' in history
 for name in ('PhoneKeypad.kt','PhoneHistoryDetail.kt','FavoriteStore.kt','PhoneFavorites.kt','CallNoteStore.kt'):
@@ -103,7 +103,9 @@ assert 'requestRoleInfo=::openPhoneAppInfo' in android and 'requestRoleHelp=::op
 assert 'EnhancedConfirmationManager' not in android and 'Settings.Secure.put' not in android
 assert 'historyPermission.launch(Manifest.permission.READ_CALL_LOG)' in android
 assert 'granted && PhoneHistory.canRead(this)' in android
-assert 'if(!readiness.isDefault && choices.getBoolean("history-enabled",false))' in android
+assert 'if(!PhoneHistory.canRead(this) && choices.getBoolean("history-enabled",false))' in android
+assert 'PhoneHistory.read(this@MainActivity) { active&&wantsHistory() }' in android
+assert 'pendingExportAccessVersion=historyAccessVersion' in android
 assert ios.count('openURL(url)') == 1 and 'URL(string:"tel:"+n)' in ios
 assert 'CNContactStore' not in ios and 'CallKit' not in ios
 props = data('android/gradle/wrapper/gradle-wrapper.properties')

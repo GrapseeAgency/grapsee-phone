@@ -134,7 +134,7 @@ import androidx.compose.ui.unit.sp
     }
     if(panel.isNotBlank()) PhoneSheet(
         onDismissRequest={panel=""},
-        title={Text(when(panel){"work"->"Work calling line";"add"->"Select saved contact";"edit"->saved.find{it.number==selected}?.name ?: "Contact routing";"info"->"About calling accounts";else->"Calling line options"})},
+        title={Text(when(panel){"work"->"Work calling line";"add"->"Select saved contact";"edit"->saved.find{it.number==selected}?.name ?: "Contact routing";"info"->"About calling accounts";"reset"->"Reset routing preferences?";else->"Calling line options"})},
         text={
             when(panel){
                 "work"->{
@@ -151,15 +151,22 @@ import androidx.compose.ui.unit.sp
                     if(roleReady) availableLines.forEach{line->TextButton(onClick={onSaveMeta(selected,m.copy(preferredLineKey=line.contactKey()));panel=""}){Text(line.label)}}
                     if(availableLines.isEmpty())Text("No calling lines are available to select.")
                 }
+                "reset"-> Text("Clear the app default, Work rule, and remembered lines? Saved contact exceptions and Android SIM settings are unchanged.")
                 "info"-> Text("Available accounts are supplied by Android Telecom. Grapsee cannot verify whether a line is a physical SIM or eSIM, its phone number, primary data status, signal strength or roaming with the available access. Android makes the final call routing decision.")
                 else->{
                     TextButton(onClick={panel="";onNetworkSettings()}){Text("SIM & Network")}
-                    TextButton(onClick={onChange(state.copy(defaultLineKey="",workLineKey="",rememberPerContact=false,remembered=emptyMap()));panel=""}){Text("Reset app routing preferences")}
+                    TextButton(onClick={panel="reset"}){Text("Reset app routing preferences")}
                     Text("Resetting the app defaults does not remove contact exceptions.")
                 }
             }
         },
-        confirmButton={TextButton(onClick={panel=""}){Text("Close")}}
+        confirmButton={
+            if(panel=="reset") TextButton(onClick={
+                onChange(state.copy(defaultLineKey="",workLineKey="",rememberPerContact=false,remembered=emptyMap()));panel=""
+            }){Text("Reset")}
+            else TextButton(onClick={panel=""}){Text("Close")}
+        },
+        dismissButton={if(panel=="reset")TextButton(onClick={panel=""}){Text("Cancel")}}
     )
 }
 

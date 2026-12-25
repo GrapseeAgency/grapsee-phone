@@ -18,13 +18,7 @@ enum LineStore {
         do { data = try Data(contentsOf: url) }
         catch let e as NSError where e.domain == NSCocoaErrorDomain && e.code == NSFileReadNoSuchFileError { return [] }
         let stored = try JSONDecoder().decode([SavedLine].self, from: data)
-        guard stored.count <= DialRules.capacity else { throw Fault.malformed }
-        var lines = [SavedLine]()
-        for line in stored {
-            guard let next = DialRules.saved(lines, raw: line.number, label: line.name) else { throw Fault.malformed }
-            lines = next
-        }
-        return lines
+        return try DialRules.validatedStoredLines(stored)
     }
     private static func localDetailsFile() throws -> URL {
         try file().deletingLastPathComponent().appendingPathComponent("local-details-v1.json")
@@ -37,7 +31,11 @@ enum LineStore {
     static func writeLocalDetails(_ data: Data) throws {
         try data.write(to: localDetailsFile(), options: [.atomic, .completeFileProtection])
     }
-    static func write(_ lines: [SavedLine]) throws {
-        try JSONEncoder().encode(lines).write(to: file(), options: [.atomic, .completeFileProtection])
+    // Remove only the superseded app-owned store, and only after the new atomic
+    // snapshot has committed. A failed cleanup does not invalidate the snapshot.
+    static func retireLegacyLines() throws {
+        do { try FileManager.default.removeItem(at: file()) }
+        catch let e as NSError where e.domain == NSCocoaErrorDomain &&
+            (e.code == NSFileNoSuchFileError || e.code == NSFileReadNoSuchFileError) {}
     }
 }

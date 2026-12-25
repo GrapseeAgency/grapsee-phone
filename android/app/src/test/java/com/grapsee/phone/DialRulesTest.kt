@@ -33,6 +33,12 @@ class DialRulesTest {
         assertFalse(DialRules.inspect("+1 (0) 2#").requiresInternationalFormat)
         assertNull(DialRules.normalize("+1 (0) 2#"))
     }
+    @Test fun malformedGroupingNeverBecomesDialable() {
+        listOf("(123", "123)", "1()23", "1((2))3", "(+1)23", "1( )23", "1(2(3)4)").forEach {
+            assertNull(it, DialRules.normalize(it))
+        }
+        assertEquals("1234", DialRules.normalize("(12) (34)"))
+    }
     @Test fun replacesAndSorts() { val a = DialRules.saved(emptyList(),"200"," B ")!!; val b=DialRules.saved(a,"100","A")!!; assertEquals(listOf("A","B"),b.map { it.name }); assertEquals(2,DialRules.saved(b,"2-00","C")!!.size) }
     @Test fun bounded() { val all=(1..50).map { SavedLine(it.toString(),"Line "+it) }; assertNull(DialRules.saved(all,"51","Full")); assertNotNull(DialRules.saved(all,"50","Replace")); assertNull(DialRules.saved(all,"1"," ")); assertNull(DialRules.saved(all,"1","bad\nlabel")) }
 }

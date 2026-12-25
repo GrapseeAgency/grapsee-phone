@@ -21,16 +21,28 @@ enum DialRules {
         var bytes = [UInt8]()
         var withGroups = [UInt8]()
         var digitCount = 0
+        var groupOpen = false
+        var groupDigits = 0
+        var sawGroup = false
         for scalar in raw.unicodeScalars {
             let digit: UInt32
             switch scalar.value {
             case 0x20, 0x2D, 0x2E, 0x00A0, 0x202F:
                 continue
-            case 0x28, 0x29:
-                withGroups.append(UInt8(scalar.value))
+            case 0x28:
+                guard !groupOpen else { return Draft() }
+                groupOpen = true
+                groupDigits = 0
+                sawGroup = true
+                withGroups.append(0x28)
+                continue
+            case 0x29:
+                guard groupOpen, groupDigits > 0 else { return Draft() }
+                groupOpen = false
+                withGroups.append(0x29)
                 continue
             case 0x2B, 0xFF0B:
-                guard bytes.isEmpty else { return Draft() }
+                guard bytes.isEmpty, !sawGroup else { return Draft() }
                 bytes.append(0x2B)
                 continue
             // Match the Kotlin allowlist; general Unicode numeric forms are not dial digits.
@@ -44,15 +56,35 @@ enum DialRules {
             digitCount += 1
             guard digitCount <= 15 else { return Draft() }
             let ascii = UInt8(0x30 + digit)
+            if groupOpen { groupDigits += 1 }
             bytes.append(ascii)
             withGroups.append(ascii)
         }
-        guard digitCount > 0 else { return Draft() }
+        guard digitCount > 0, !groupOpen else { return Draft() }
         // A parenthesized zero can mean an optional national prefix. Never guess which number to dial.
         if bytes.first == 0x2B && String(decoding: withGroups, as: UTF8.self).contains("(0)") {
             return Draft(requiresInternationalFormat: true)
         }
         return Draft(number: String(decoding: bytes, as: UTF8.self))
+    }
+    enum StorageFault: Error { case malformed }
+    static func validatedStoredLines(_ stored: [SavedLine]) throws -> [SavedLine] {
+        guard stored.count <= capacity else { throw StorageFault.malformed }
+        var seen = Set<String>()
+        var result = [SavedLine]()
+        for line in stored {
+            guard seen.insert(line.number).inserted, normalized(line.number) == line.number,
+                  let updated = saved(result, raw: line.number, label: line.name),
+                  updated.contains(line) else { throw StorageFault.malformed }
+            result = updated
+        }
+        return result
+    }
+    static func validLocalAssociations(lines: [SavedLine], favorites: [String], assignments: [String:String], notes: [String:String]) -> Bool {
+        let known = Set(lines.map(\.number))
+        return Set(favorites).count == favorites.count && favorites.allSatisfy(known.contains)
+            && assignments.allSatisfy { ["2","3","4","5","6","7","8","9"].contains($0.key) && known.contains($0.value) }
+            && notes.allSatisfy { known.contains($0.key) && $0.value.count <= 2000 }
     }
     static func saved(_ current: [SavedLine], raw: String, label: String) -> [SavedLine]? {
         guard let number = normalized(raw) else { return nil }

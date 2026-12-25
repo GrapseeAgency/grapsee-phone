@@ -14,12 +14,26 @@ object DialRules {
         val plain = StringBuilder(raw.length)
         val withGroups = StringBuilder(raw.length)
         var digitCount = 0
+        var groupOpen = false
+        var groupDigits = 0
+        var sawGroup = false
         for (char in raw) {
             when (char) {
                 ' ', '-', '.', '\u00A0', '\u202F' -> continue
-                '(', ')' -> withGroups.append(char)
+                '(' -> {
+                    if (groupOpen) return Draft()
+                    groupOpen = true
+                    groupDigits = 0
+                    sawGroup = true
+                    withGroups.append(char)
+                }
+                ')' -> {
+                    if (!groupOpen || groupDigits == 0) return Draft()
+                    groupOpen = false
+                    withGroups.append(char)
+                }
                 '+', '\uFF0B' -> {
-                    if (plain.isNotEmpty()) return Draft()
+                    if (plain.isNotEmpty() || sawGroup) return Draft()
                     plain.append('+')
                 }
                 else -> {
@@ -34,12 +48,13 @@ object DialRules {
                     }
                     if (++digitCount > 15) return Draft()
                     val ascii = '0' + digit
+                    if (groupOpen) groupDigits++
                     plain.append(ascii)
                     withGroups.append(ascii)
                 }
             }
         }
-        if (digitCount == 0) return Draft()
+        if (digitCount == 0 || groupOpen) return Draft()
         // A parenthesized zero can mean an optional national prefix. Never guess which number to dial.
         if (plain[0] == '+' && withGroups.contains("(0)")) return Draft(requiresInternationalFormat = true)
         return Draft(number = plain.toString())
