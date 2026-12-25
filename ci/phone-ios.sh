@@ -84,23 +84,29 @@ PY
 visual="${RUNNER_TEMP:-$work}/phone-ios-visual"
 mkdir -p "$visual"
 printf 'NOT RUN: waiting for optional native screenshot capture\n' > "$visual/status.txt"
+navigation_passed=0
 if xcodebuild -project "$repo/ios/GrapseePhone.xcodeproj" -scheme GrapseePhone \
   -configuration Debug -destination "$destination" -parallel-testing-enabled NO \
   -only-testing:GrapseePhoneUITests/VisualReferenceTests \
   -derivedDataPath "$work/app" -resultBundlePath "$work/PhoneVisual.xcresult" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test >"$visual/test.log" 2>&1; then
-  if xcrun xcresulttool export attachments --path "$work/PhoneVisual.xcresult" --output-path "$visual/screenshots" >>"$visual/test.log" 2>&1; then
-    count=$(find "$visual/screenshots" -type f -iname '*.png' | wc -l | tr -d ' ')
-    if [[ "$count" -ge 35 ]]; then
-      printf 'PASS: %s iPhone normal core and capability-screen attachments; system cellular call surfaces remain unavailable.\n' "$count" > "$visual/status.txt"
-    else
-      printf 'INCOMPLETE: expected at least 35 native screenshot attachments, got %s.\n' "$count" > "$visual/status.txt"
-    fi
+  navigation_passed=1
+fi
+# A later failed route must not destroy already captured, explicitly named screenshots.
+# Never report the suite as passed when navigation failed, even if all attachments exist.
+raw_visual="$work/PhoneVisualAttachments"
+if [[ -d "$work/PhoneVisual.xcresult" ]] &&
+   xcrun xcresulttool export attachments --path "$work/PhoneVisual.xcresult" --output-path "$raw_visual" >>"$visual/test.log" 2>&1 &&
+   count=$(python3 "$repo/ci/phone-ios-visual.py" "$raw_visual" "$visual/screenshots" "$navigation_passed" 2>>"$visual/test.log"); then
+  if [[ "$navigation_passed" == 1 && "$count" == 35 ]]; then
+    printf 'PASS: 35 allowlisted iPhone normal core and capability-screen attachments; system cellular call surfaces remain unavailable.\n' > "$visual/status.txt"
+  elif [[ "$navigation_passed" == 0 ]]; then
+    printf 'INCOMPLETE: native visual navigation failed; retained %s/35 non-failure named screenshots. See test.log and coverage.json.\n' "$count" > "$visual/status.txt"
   else
-    printf 'INCOMPLETE: simulator test succeeded but screenshot export unavailable.\n' > "$visual/status.txt"
+    printf 'INCOMPLETE: expected all 35 named native screenshots, retained %s. See coverage.json.\n' "$count" > "$visual/status.txt"
   fi
 else
-  printf 'FAILED: optional simulator screenshot navigation did not pass.\n' > "$visual/status.txt"
+  printf 'INCOMPLETE: native visual attachment export unavailable; navigation_passed=%s. See test.log.\n' "$navigation_passed" > "$visual/status.txt"
 fi
 cat "$visual/status.txt"
 

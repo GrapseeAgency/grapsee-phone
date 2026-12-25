@@ -374,6 +374,7 @@ struct PhoneHome: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PhoneSoftPressStyle())
+        .accessibilityIdentifier("phoneBottomTab_" + title)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
@@ -3223,6 +3224,7 @@ private struct PhoneReferenceHome: View {
                         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(filter == item ? Color.clear : palette.border, lineWidth: 0.65) }
                         .frame(minHeight: 44)
                     }.buttonStyle(.plain)
+                        .accessibilityIdentifier("phoneHomeFilter_" + item)
                         .accessibilityAddTraits(filter == item ? [.isSelected] : [])
                 }
             }.padding(.horizontal, 15)
@@ -3237,6 +3239,7 @@ private struct PhoneReferenceHome: View {
                         Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption)
                     }.frame(minHeight: 44)
                 }.accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                    .accessibilityIdentifier("phoneHomeFavoritesToggle")
                 Spacer()
                 Button {
                     openFavorites()

@@ -112,11 +112,11 @@ final class VisualReferenceTests: XCTestCase {
     }
 
     func testAccountAndSettingsUsesDedicatedPages() {
-        app.buttons["Home"].tap()
+        app.buttons["phoneBottomTab_Home"].tap()
         tapButton("Profile")
         capture("Account & Settings", "23-Account-and-Settings")
         XCTAssertTrue(app.staticTexts["Guest · Local Phone"].exists)
-        XCTAssertFalse(app.buttons["Home"].exists)
+        XCTAssertFalse(app.buttons["phoneBottomTab_Home"].exists)
         tapButton("Default Phone & Permissions")
         capture("Default Phone & Permissions", "24-Default-Phone-and-Permissions")
         app.buttons["Back"].tap()
@@ -135,7 +135,7 @@ final class VisualReferenceTests: XCTestCase {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.buttons["Profile"].waitForExistence(timeout: 10))
-        app.buttons["Home"].tap()
+        app.buttons["phoneBottomTab_Home"].tap()
         tapButton("Profile")
         capture("Account & Settings", "26-Account-Large-Text")
         tapButton("Local-First Policy")
@@ -151,7 +151,7 @@ final class VisualReferenceTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        app.buttons["Home"].tap()
+        app.buttons["phoneBottomTab_Home"].tap()
         tapButton("Profile")
         let card=app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Edit My Card")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 10))
@@ -168,10 +168,16 @@ final class VisualReferenceTests: XCTestCase {
     }
 
     func testSoftNavigationRetainsSelectionAndReturnsToOpenedRow() {
-        app.buttons["Home"].tap()
-        tapButton("Missed")
-        XCTAssertTrue(app.staticTexts["Missed unavailable"].waitForExistence(timeout: 5))
-        let favorites = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Favorites")).firstMatch
+        app.buttons["phoneBottomTab_Home"].tap()
+        // Missed intentionally opens Recents; Contacts is an in-place Home filter.
+        // Select the actual filter, not the same-named bottom tab.
+        let contactsFilter = app.buttons["phoneHomeFilter_Contacts"]
+        XCTAssertTrue(contactsFilter.waitForExistence(timeout: 5))
+        contactsFilter.tap()
+        XCTAssertTrue(app.staticTexts["Saved numbers"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No matching saved numbers."].exists)
+        XCTAssertTrue(contactsFilter.isSelected)
+        let favorites = app.buttons["phoneHomeFavoritesToggle"]
         XCTAssertTrue(favorites.exists)
         favorites.tap()
         XCTAssertEqual(favorites.value as? String, "Collapsed")
@@ -183,20 +189,22 @@ final class VisualReferenceTests: XCTestCase {
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: previous)
         XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed)
         app.buttons["Back"].tap()
-        XCTAssertTrue(app.staticTexts["Missed unavailable"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Saved numbers"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No matching saved numbers."].exists)
+        XCTAssertTrue(contactsFilter.isSelected)
         XCTAssertEqual(favorites.value as? String, "Collapsed")
         assertNoHandoff()
     }
 
     func testCaptureNormalCoreRoutesWithoutReadingOrWritingRecords() {
-        app.buttons["Home"].tap()
+        app.buttons["phoneBottomTab_Home"].tap()
         capture("Call history unavailable", "30-Home-Empty")
         tapButton("Manage")
         capture("Favorites & Speed Dial", "31-Favorites-Empty")
         app.buttons["Back"].tap()
-        app.buttons["Contacts"].tap()
+        app.buttons["phoneBottomTab_Contacts"].tap()
         capture("Contacts", "32-Contacts-Empty")
-        app.buttons["Keypad"].tap()
+        app.buttons["phoneBottomTab_Keypad"].tap()
         XCTAssertTrue(app.textFields["Phone number"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Continue to phone"].isEnabled)
         assertNoHandoff()
@@ -204,7 +212,7 @@ final class VisualReferenceTests: XCTestCase {
         keypad.name = "33-Keypad-Empty"
         keypad.lifetime = .keepAlways
         add(keypad)
-        app.buttons["Home"].tap()
+        app.buttons["phoneBottomTab_Home"].tap()
         tapButton("Recent Calls")
         capture("Recent Calls", "34-Recents-Unavailable")
         app.buttons["Back"].tap()
@@ -215,7 +223,7 @@ final class VisualReferenceTests: XCTestCase {
     }
 
     func testCaptureNinePhoneToolPages() {
-        app.buttons["Home"].tap()
+        app.buttons["phoneBottomTab_Home"].tap()
         tapButton("Phone menu")
         capture("Phone", "28-Phone-Menu")
         XCTAssertFalse(app.buttons["Close"].exists)
@@ -243,7 +251,7 @@ final class VisualReferenceTests: XCTestCase {
         assertNoHandoff()
     }
     func testCaptureEightPhoneSettingsPages() {
-        app.buttons["Home"].tap()
+        app.buttons["phoneBottomTab_Home"].tap()
         tapButton("Phone menu")
         tapButton("Phone Settings")
         capture("Phone Settings", "10-Phone-Settings")
@@ -270,7 +278,7 @@ final class VisualReferenceTests: XCTestCase {
     }
 
     func testCaptureFiveAdvancedPhoneSettingsPages() {
-        app.buttons["Home"].tap()
+        app.buttons["phoneBottomTab_Home"].tap()
         tapButton("Phone menu")
         tapButton("Phone Settings")
         tapButton("Blocked Numbers")
