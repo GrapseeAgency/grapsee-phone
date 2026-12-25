@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -60,9 +61,10 @@ internal fun openPublicPhoneSettings(context:Context,wifi:Boolean=false):Boolean
     val selected=lines.firstOrNull{it.contactKey()==key}?:lines.singleOrNull()
     fun settings(){notice=if(openPublicPhoneSettings(context))"" else "Android network Settings is unavailable on this device."}
     val workflowPage=panel.isNotBlank()&&panel !in setOf("Carrier-managed settings","About Wi-Fi Calling")
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         NetworkHeader("Call Forwarding & Waiting",onBack,{panel="Carrier-managed settings"})
-        NetworkBody(Modifier.weight(1f)){
+        NetworkBody(Modifier.weight(1f),parentScroll){
             Spacer(Modifier.height(7.dp))
             NetworkCard(chip=true){
                 if(lines.isEmpty())Text("No authorized calling lines available",Modifier.padding(14.dp),fontSize=12.sp,color=p.muted)
@@ -113,9 +115,10 @@ internal fun openPublicPhoneSettings(context:Context,wifi:Boolean=false):Boolean
     var notice by remember{mutableStateOf("")}
     fun settings(wifi:Boolean=false){notice=if(openPublicPhoneSettings(context,wifi))"" else "Android Settings is unavailable on this device."}
     val workflowPage=panel.isNotBlank()&&panel !in setOf("Carrier-managed settings","About Wi-Fi Calling")
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         NetworkHeader("Wi-Fi Calling",onBack,{panel="About Wi-Fi Calling"})
-        NetworkBody(Modifier.weight(1f)){
+        NetworkBody(Modifier.weight(1f),parentScroll){
             NetworkSection("SIM LINE SELECTION",top=2)
             NetworkCard{
                 if(lines.isEmpty())Text("No authorized calling lines available",Modifier.padding(14.dp),fontSize=12.sp,color=p.muted)
@@ -147,10 +150,10 @@ internal fun openPublicPhoneSettings(context:Context,wifi:Boolean=false):Boolean
 }
 
 /** Width-normalized settings layout; scrolls when the real text cannot fit. */
-@Composable internal fun NetworkBody(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){
+@Composable internal fun NetworkBody(modifier:Modifier=Modifier,scrollState:ScrollState=rememberScrollState(),content:@Composable ColumnScope.()->Unit){
     BoxWithConstraints(modifier.fillMaxWidth()){
         val viewport=maxHeight
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=viewport).padding(horizontal=14.dp,vertical=3.dp),content=content)
+        Column(Modifier.fillMaxWidth().verticalScroll(scrollState).heightIn(min=viewport).padding(horizontal=14.dp,vertical=3.dp),content=content)
     }
 }
 @Composable internal fun NetworkHeader(title:String,back:()->Unit,info:()->Unit,actionIcon:String="info"){

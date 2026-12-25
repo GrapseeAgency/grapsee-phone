@@ -5,6 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -96,6 +103,8 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
     val keyBorder=if(interaction.largeDialpad) p.muted else p.border
     val inspected=DialRules.inspect(number)
     val normalized=inspected.number
+    val focusManager=LocalFocusManager.current
+    val keypadScroll=rememberScrollState()
     var choosingLine by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(choosingLine){onSubpageChanged(choosingLine);onDispose{onSubpageChanged(false)}}
     val selected=lines.firstOrNull { it.handle==selectedLine }
@@ -126,7 +135,7 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
         // previous x81,195,309. Keep the cluster centered and bounded on tablets.
         val clusterWidth=minOf(maxWidth-24.dp,390.dp,maxOf(maxWidth*0.81f,keySize*3+18.dp))
         val upperHeight=maxOf(132.dp,minOf(310.dp,maxHeight-382.dp))
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().verticalScroll(keypadScroll)) {
             Column(Modifier.fillMaxWidth().heightIn(min=upperHeight).padding(horizontal=15.dp),
                 horizontalAlignment=Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(if(compact) 21.dp else 35.dp))
@@ -140,7 +149,7 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
                         inner()
                     }})
                 Row(Modifier.padding(top=5.dp,bottom=9.dp).clip(RoundedCornerShape(8.dp)).background(p.chip)
-                    .clickable(role=Role.Button){choosingLine=true}.heightIn(min=28.dp).padding(horizontal=10.dp,vertical=5.dp),
+                    .clickable(role=Role.Button){focusManager.clearFocus(force=true);choosingLine=true}.heightIn(min=28.dp).padding(horizontal=10.dp,vertical=5.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text(selected?.label ?: "Choose calling line at review",fontSize=12.sp,lineHeight=15.sp,color=p.ink,fontWeight=FontWeight.Medium,maxLines=2)
                     PhoneGlyph("down",p.muted,Modifier.size(12.dp))
@@ -188,13 +197,18 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
                         row.forEach { key ->
                             val description=key
                             val longAction:(()->Unit)?=if(key.all{it.isDigit()}) ({tactile();onLongDigit(key)}) else null
+                            val presses=remember{MutableInteractionSource()}
+                            val pressed by presses.collectIsPressedAsState()
+                            val scale by animateFloatAsState(if(pressed&&android.animation.ValueAnimator.areAnimatorsEnabled())0.97f else 1f,
+                                animationSpec=tween(if(pressed)75 else 125),label="keypad-press")
                             Column(Modifier.size(keySize).shadow(if(isSystemInDarkTheme())0.dp else 1.dp,CircleShape).clip(CircleShape).background(p.card).border(if(interaction.largeDialpad)1.4.dp else 0.65.dp,keyBorder,CircleShape)
                                 .combinedClickable(enabled=number.length<80,role=Role.Button,onClick={feedbackForDigit(key);onDigit(key)},
                                     onLongClickLabel=when(key) {"0"->"International prefix plus";"1"->"Voicemail";in "2".."9"->"Speed dial $key";else->null},
-                                    onLongClick=longAction)
+                                    onLongClick=longAction,interactionSource=presses,indication=LocalIndication.current,hapticFeedbackEnabled=false)
+                                .graphicsLayer{scaleX=scale;scaleY=scale}
                                 .semantics {
                                     contentDescription=description
-                                    if(key=="0") customActions=listOf(CustomAccessibilityAction("International prefix plus"){onLongDigit("0");true})
+                                    if(key=="0") customActions=listOf(CustomAccessibilityAction("International prefix plus"){tactile();onLongDigit("0");true})
                                 },
                                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                                 Text(key,color=keypadInk,fontSize=if(interaction.largeDialpad)30.sp else 25.sp,lineHeight=if(interaction.largeDialpad)34.sp else 29.sp,fontWeight=FontWeight.Medium,modifier=Modifier.clearAndSetSemantics{})
@@ -218,8 +232,8 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
                         PhoneGlyph("phone",if(canReview) Color.White else p.muted,Modifier.size(28.dp))
                     }
                     Box(Modifier.size(40.dp).clip(CircleShape).border(0.65.dp,p.border,CircleShape)
-                        .combinedClickable(enabled=number.isNotEmpty(),role=Role.Button,onClick={tactile();onDelete()},onLongClickLabel="Clear number",onLongClick=onClear)
-                        .semantics{contentDescription="Delete last character";customActions=listOf(CustomAccessibilityAction("Clear number"){onClear();true})},
+                        .combinedClickable(enabled=number.isNotEmpty(),role=Role.Button,onClick={tactile();onDelete()},onLongClickLabel="Clear number",onLongClick={tactile();onClear()},interactionSource=null,indication=LocalIndication.current,hapticFeedbackEnabled=false)
+                        .semantics{contentDescription="Delete last character";customActions=listOf(CustomAccessibilityAction("Clear number"){tactile();onClear();true})},
                         contentAlignment=Alignment.Center){
                         PhoneGlyph("delete",if(number.isNotEmpty()) p.muted else p.border,Modifier.size(21.dp))
                     }

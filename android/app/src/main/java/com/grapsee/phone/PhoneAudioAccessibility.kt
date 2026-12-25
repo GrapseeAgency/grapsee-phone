@@ -68,6 +68,7 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
     LaunchedEffect(accessibility){
         if(!accessibility) while(true){volume=currentRingVolume(context);delay(1500)}
     }
+    val parentScroll=rememberScrollState()
     if(panel.isBlank())Column(modifier.fillMaxSize().background(p.page)){
         Row(Modifier.fillMaxWidth().heightIn(min=75.dp).padding(start=4.dp,end=4.dp,top=5.dp),verticalAlignment=Alignment.CenterVertically){
             AudioIconButton("back","Back",onBack)
@@ -75,7 +76,7 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
             AudioIconButton(if(accessibility)"info" else "wave","About settings",{panel="info"})
             AudioIconButton("overflow","More options",{panel="menu"})
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start=14.5.dp,end=14.5.dp,top=0.dp,bottom=16.dp)){
+        Column(Modifier.weight(1f).verticalScroll(parentScroll).padding(start=14.5.dp,end=14.5.dp,top=0.dp,bottom=16.dp)){
             if(warning.isNotBlank()||issue.isNotBlank()) Text(listOf(warning,issue).filter{it.isNotBlank()}.joinToString("\n"),color=p.danger,fontSize=11.5.sp)
             if(!accessibility){
                 AudioSection("RINGING",first=true)

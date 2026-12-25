@@ -35,6 +35,11 @@ struct PhoneHome: View {
     @State private var emailRecipient: String?
     @State private var contactMenu = false
     @State private var toolPath: [PhoneToolPage] = []
+    @State private var returnAnchors: [PhoneToolPage: String] = [:]
+    @State private var homeFilter = "All"
+    @State private var homeFavoritesExpanded = true
+    @State private var requestSearchFocus = false
+    @FocusState private var settingsSearchFocused: Bool
     @State private var toolInfoPage: PhoneToolPage?
     @State private var preferences = PhonePreferences()
     @State private var settingsSearch = ""
@@ -150,16 +155,16 @@ struct PhoneHome: View {
             } else if tab == 3 {
                 favoritesPage
             } else if tab == 2 {
-                PhoneReferenceHome(lines: lines, favorites: favorites, palette: palette,
+                PhoneReferenceHome(lines: lines, favorites: favorites, palette: palette, filter: $homeFilter, expanded: $homeFavoritesExpanded,
                     openKeypad: { tab = 0 },
                     openSaved: { tab = 1 },
                     openFavorites: { tab = 3 },
                     openRecent: { tab = 4 },
-                    openTools: { toolPath = [.tools] },
-                    openMenu: { toolPath = [.menu] },
-                    openMailbox: { toolPath = [.voicemail] },
-                    openSettings: { toolPath = [.settings] },
-                    openProfile: { toolPath = [.account] },
+                    openTools: { openRootTool(.tools) },
+                    openMenu: { openRootTool(.menu) },
+                    openMailbox: { openRootTool(.voicemail) },
+                    openSettings: { openRootTool(.settings) },
+                    openProfile: { openRootTool(.account) },
                     openSearch: { openPhoneSearch(from: 2) },
                     openDetail: { selectedDetail = $0; detailHistory = false },
                     useNumber: { n in number = n; draftFeedback = nil; tab = 0 })
@@ -182,7 +187,11 @@ struct PhoneHome: View {
                 .overlay(alignment: .top) { Rectangle().fill(palette.border).frame(height: 0.5) }
             }
         }.background(palette.background.ignoresSafeArea()).tint(tint)
-        .onChange(of: tab) { _ in draftFeedback = nil }
+        .onChange(of: tab) { next in
+            draftFeedback = nil
+            if next != 0 { editingNumber = false }
+            if next != 5 { searchFocused = false; requestSearchFocus = false }
+        }
         .task {
             #if DEBUG && targetEnvironment(simulator)
             if PhoneHandoffFixture.isEnabled { tab = 0; lines = []; canSave = false; return }
@@ -227,6 +236,7 @@ struct PhoneHome: View {
                 localWarnings = [:]; mailboxNumber = ""; preferences = PhonePreferences()
                 notice = "Saved numbers or contact data could not be loaded. Stored data has not been changed. Reopen Phone after unlocking your device."
             } }
+        .allowsHitTesting(!hasContextSheet)
         .accessibilityHidden(hasContextSheet)
         .overlay { contextualSheet }
         .sheet(item: $birthdayDraft) { draft in
@@ -351,6 +361,7 @@ struct PhoneHome: View {
             editingNumber = false
             selectedDetail = nil
             toolPath = []
+            returnAnchors.removeAll()
             tab = index
         } label: {
             VStack(spacing: 6) {
@@ -362,7 +373,7 @@ struct PhoneHome: View {
             .frame(maxWidth: .infinity, minHeight: 54)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PhoneSoftPressStyle())
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
@@ -522,7 +533,7 @@ struct PhoneHome: View {
             Text(title).font(.title3.weight(.semibold)).foregroundStyle(palette.ink)
             Spacer()
             if let add = add { Button(action: add) { Image(systemName: "plus").font(.title2).frame(width: 44, height: 44) }.accessibilityLabel("Add Favorite Contact") }
-        }.foregroundStyle(palette.muted).buttonStyle(.plain)
+        }.foregroundStyle(palette.muted).buttonStyle(PhoneSoftPressStyle())
     }
     private func avatar(_ line: SavedLine, size: CGFloat) -> some View {
         Text(String(line.name.prefix(1)).uppercased()).font(.system(size: size * 0.48))
@@ -720,8 +731,8 @@ struct PhoneHome: View {
         searchReturn = from
         searchQuery = ""
         searchFilter = "All Results"
+        requestSearchFocus = true
         tab = 5
-        searchFocused = true
     }
     private func contactMatch(_ line: SavedLine, _ query: String) -> Bool {
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
@@ -977,9 +988,17 @@ struct PhoneHome: View {
                         }
                     }
                 }.padding(15)
-            }
-        }.background(palette.background).onAppear { searchFocused = true }
+            }.scrollDismissesKeyboard(.interactively)
+        }.background(palette.background)
+        .task {
+            guard requestSearchFocus else { return }
+            await Task.yield()
+            guard !Task.isCancelled, tab == 5 else { return }
+            requestSearchFocus = false
+            searchFocused = true
+        }
     }
+
     private func detailRow(_ label: String, value: String, hint: String = "", icon: String? = nil, action: (() -> Void)? = nil) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
@@ -1176,10 +1195,40 @@ struct PhoneHome: View {
         case sip = "SIP & Internet Calling"
         case about = "About Grapsee Phone"
     }
+    private func openRootTool(_ page: PhoneToolPage) {
+        editingNumber = false
+        searchFocused = false
+        settingsSearchFocused = false
+        returnAnchors.removeAll()
+        toolPath = [page]
+    }
     private func popTool() {
-        if !toolPath.isEmpty { toolPath.removeLast() }
+        settingsSearchFocused = false
+        if !toolPath.isEmpty {
+            let leaving = toolPath.removeLast()
+            returnAnchors[leaving] = nil
+        }
+    }
+    private func activateRouteRow(_ title: String, action: () -> Void) {
+        let origin = toolPath.last
+        settingsSearchFocused = false
+        action()
+        if let origin = origin, toolPath.last != origin || fullPagePresented {
+            returnAnchors[origin] = title
+        }
+    }
+    @MainActor private func restoreToolAnchor(_ tool: PhoneToolPage, reader: ScrollViewProxy) async {
+        guard let anchor = returnAnchors[tool] else { return }
+        await Task.yield()
+        guard !Task.isCancelled, toolPath.last == tool else { return }
+        // Restoration is positional, not an animated scroll through unrelated controls.
+        reader.scrollTo(anchor, anchor: .center)
+        returnAnchors[tool] = nil
     }
     private func openTool(_ page: PhoneToolPage) {
+        editingNumber = false
+        searchFocused = false
+        settingsSearchFocused = false
         if toolPath.last == page { return }
         if let existing = toolPath.lastIndex(of: page) {
             toolPath = Array(toolPath.prefix(through: existing)); return
@@ -1203,7 +1252,7 @@ struct PhoneHome: View {
             Button(action: popTool) {
                 Image(systemName: "chevron.left").font(.system(size: 20, weight: .medium))
                     .frame(width: 35, height: 44)
-            }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("Back")
+            }.buttonStyle(PhoneSoftPressStyle()).foregroundStyle(palette.muted).accessibilityLabel("Back")
             VStack(alignment: .leading, spacing: 2) {
                 Text(page == .blockingSettings ? "Blocked Numbers" : page.rawValue).font(.system(size: toolHeaderSize + (inSettingsTools ? 0.5 : 0), weight: .semibold)).foregroundStyle(palette.ink)
                 if page == .recordings {
@@ -1670,6 +1719,7 @@ struct PhoneHome: View {
     }
     private func phoneToolPage(_ tool: PhoneToolPage) -> some View {
         GeometryReader { geometry in
+            ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if ![PhoneToolPage.incoming, .outgoing, .active, .conference].contains(tool) { toolHeader(tool) }
@@ -1678,15 +1728,15 @@ struct PhoneHome: View {
                 case .menu: phoneMenuPage
                 case .tools:
                     VStack(spacing: 8) {
-                        sheetOption("Incoming Call", detail: "System call handling", icon: "phone.arrow.down.left") { openTool(.incoming) }
-                        sheetOption("Outgoing Call", detail: "Prepare and review a number", icon: "phone.arrow.up.right") { openTool(.outgoing) }
-                        sheetOption("Active Call", detail: "System call controls", icon: "phone.fill") { openTool(.active) }
-                        sheetOption("Conference Call", detail: "Carrier and Phone capabilities", icon: "person.3") { openTool(.conference) }
-                        sheetOption("Voicemail", detail: "Carrier mailbox availability", icon: "recordingtape") { openTool(.voicemail) }
-                        sheetOption("SIM & Calling Line", detail: "System-controlled calling line", icon: "simcard") { openTool(.sim) }
-                        sheetOption("Blocked Numbers", detail: "System blocking and local call warnings", icon: "nosign") { openTool(.blocked) }
-                        sheetOption("Caller ID & Spam", detail: "Supported privacy and identification controls", icon: "checkmark.shield") { openTool(.spam) }
-                        sheetOption("Phone Settings", detail: "Local app preferences and system capabilities", icon: "gearshape") { openTool(.settings) }
+                        sheetOption("Incoming Call", detail: "System call handling", icon: "phone.arrow.down.left") { activateRouteRow("Incoming Call") { openTool(.incoming) } }.id("Incoming Call")
+                        sheetOption("Outgoing Call", detail: "Prepare and review a number", icon: "phone.arrow.up.right") { activateRouteRow("Outgoing Call") { openTool(.outgoing) } }.id("Outgoing Call")
+                        sheetOption("Active Call", detail: "System call controls", icon: "phone.fill") { activateRouteRow("Active Call") { openTool(.active) } }.id("Active Call")
+                        sheetOption("Conference Call", detail: "Carrier and Phone capabilities", icon: "person.3") { activateRouteRow("Conference Call") { openTool(.conference) } }.id("Conference Call")
+                        sheetOption("Voicemail", detail: "Carrier mailbox availability", icon: "recordingtape") { activateRouteRow("Voicemail") { openTool(.voicemail) } }.id("Voicemail")
+                        sheetOption("SIM & Calling Line", detail: "System-controlled calling line", icon: "simcard") { activateRouteRow("SIM & Calling Line") { openTool(.sim) } }.id("SIM & Calling Line")
+                        sheetOption("Blocked Numbers", detail: "System blocking and local call warnings", icon: "nosign") { activateRouteRow("Blocked Numbers") { openTool(.blocked) } }.id("Blocked Numbers")
+                        sheetOption("Caller ID & Spam", detail: "Supported privacy and identification controls", icon: "checkmark.shield") { activateRouteRow("Caller ID & Spam") { openTool(.spam) } }.id("Caller ID & Spam")
+                        sheetOption("Phone Settings", detail: "Local app preferences and system capabilities", icon: "gearshape") { activateRouteRow("Phone Settings") { openTool(.settings) } }.id("Phone Settings")
                     }.padding(9).card(palette)
                 case .incoming, .outgoing, .active, .conference: callStatePage(tool, height: geometry.size.height)
                 case .voicemail: voiceMailboxPage
@@ -1710,6 +1760,8 @@ struct PhoneHome: View {
                 }.padding(.horizontal, 15).padding(.vertical, inSettingsTools ? 5 : 8)
                     .frame(maxWidth: inSettingsTools ? 540 : .infinity)
                     .frame(maxWidth: .infinity)
+            }.scrollDismissesKeyboard(.interactively)
+                .task(id: tool) { await restoreToolAnchor(tool, reader: reader) }
             }.id(tool)
         }.background {
             if [PhoneToolPage.incoming, .outgoing, .active, .conference].contains(tool) {
@@ -1790,7 +1842,7 @@ struct PhoneHome: View {
         }.padding(.horizontal, 14).frame(minHeight: 44)
     }
     private func settingsRow(_ title: String, _ detail: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button { activateRouteRow(title, action: action) } label: {
             HStack(spacing: 10) {
                 PhoneSettingsSymbol(name: icon, color: settingsIconColor).frame(width: 21, height: 21)
                 VStack(alignment: .leading, spacing: 3) {
@@ -1801,7 +1853,7 @@ struct PhoneHome: View {
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium)).foregroundStyle(palette.muted.opacity(0.65))
             }.padding(.horizontal, 14).padding(.vertical, 3).frame(minHeight: 44)
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(PhoneSoftPressStyle()).id(title)
     }
     private struct SettingsEntry {
         let title: String
@@ -1838,7 +1890,7 @@ struct PhoneHome: View {
             if settingsSearchVisible {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(palette.muted)
-                    TextField("Search settings...", text: $settingsSearch).font(.body).foregroundStyle(palette.ink)
+                    TextField("Search settings...", text: $settingsSearch).font(.body).foregroundStyle(palette.ink).focused($settingsSearchFocused).submitLabel(.search).onSubmit { settingsSearchFocused = false }
                     if !settingsSearch.isEmpty { Button { settingsSearch = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(palette.muted) }.buttonStyle(.plain).accessibilityLabel("Clear search") }
                 }.padding(12).background(palette.inset, in: RoundedRectangle(cornerRadius: 9))
             }
@@ -2571,7 +2623,7 @@ struct PhoneHome: View {
                         .background(palette.surface, in: RoundedRectangle(cornerRadius: 12))
                         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border, lineWidth: 0.65) }
                 }.padding(12).frame(maxWidth: 540).frame(maxWidth: .infinity)
-            }
+            }.scrollDismissesKeyboard(.interactively)
             if let primary = primary {
                 VStack(spacing: 9) {
                     Button(action: primary) {
@@ -2593,7 +2645,7 @@ struct PhoneHome: View {
     }
 
     private func accountRow(_ title: String, _ detail: String, icon: String, value: String = "", action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button { activateRouteRow(title, action: action) } label: {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .top, spacing: 7) {
                     Image(systemName: icon).font(.system(size: 15, weight: .regular))
@@ -2621,7 +2673,7 @@ struct PhoneHome: View {
                         .frame(width: 10, height: 20).accessibilityHidden(true)
                 }
             }.padding(.horizontal, 10).padding(.vertical, 5).frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(PhoneSoftPressStyle()).id(title)
     }
 
     private var phoneMenuPage: some View {
@@ -2631,8 +2683,9 @@ struct PhoneHome: View {
                     .accessibilityLabel("Back")
                 Text("Phone").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
-            }.buttonStyle(.plain).foregroundStyle(palette.ink).padding(.horizontal, 4)
+            }.buttonStyle(PhoneSoftPressStyle()).foregroundStyle(palette.ink).padding(.horizontal, 4)
             palette.border.frame(height: 0.65).accessibilityHidden(true)
+            ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 11) {
                     accountCaption("PHONE")
@@ -2669,6 +2722,8 @@ struct PhoneHome: View {
                     }
                     Text("Grapsee Phone · " + appVersion).font(.caption2).foregroundStyle(palette.muted).frame(maxWidth:.infinity)
                 }.padding(.horizontal,12).padding(.vertical,13).frame(maxWidth:540).frame(maxWidth:.infinity)
+            }.scrollDismissesKeyboard(.interactively)
+                .task { await restoreToolAnchor(.menu, reader: reader) }
             }
         }.background(palette.background.ignoresSafeArea())
     }
@@ -2683,8 +2738,9 @@ struct PhoneHome: View {
                 Button { settingsInfo = "Support & Feedback" } label: {
                     Image(systemName: "questionmark.circle").frame(width: 44, height: 44)
                 }.accessibilityLabel("Account help")
-            }.buttonStyle(.plain).foregroundStyle(palette.ink).padding(.horizontal, 4)
+            }.buttonStyle(PhoneSoftPressStyle()).foregroundStyle(palette.ink).padding(.horizontal, 4)
             palette.border.frame(height: 0.65).accessibilityHidden(true)
+            ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 11) {
                     toolCard {
@@ -2755,6 +2811,8 @@ struct PhoneHome: View {
                     Text("Grapsee Phone · " + appVersion).font(.caption2).foregroundStyle(palette.muted).frame(maxWidth: .infinity)
                 }.padding(.horizontal, 12).padding(.top, 13).padding(.bottom, 20)
                     .frame(maxWidth: 540).frame(maxWidth: .infinity)
+            }.scrollDismissesKeyboard(.interactively)
+                .task { await restoreToolAnchor(.account, reader: reader) }
             }
         }.background(palette.background.ignoresSafeArea())
     }
@@ -3021,10 +3079,22 @@ private struct AccountPlaneGlyph: Shape {
     }
 }
 
+private struct PhoneSoftPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.78 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.987 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: configuration.isPressed ? 0.09 : 0.16), value: configuration.isPressed)
+    }
+}
+
 private struct PhoneReferenceHome: View {
     let lines: [SavedLine]
     let favorites: [SavedLine]
     let palette: HomePalette
+    @Binding var filter: String
+    @Binding var expanded: Bool
     let openKeypad: () -> Void
     let openSaved: () -> Void
     let openFavorites: () -> Void
@@ -3037,9 +3107,8 @@ private struct PhoneReferenceHome: View {
     let openSearch: () -> Void
     let openDetail: (SavedLine) -> Void
     let useNumber: (String) -> Void
-    @State private var filter = "All"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var search = ""
-    @State private var expanded = true
     @State private var panel: String?
     @FocusState private var searching: Bool
     private let categories = ["All", "Missed", "Contacts", "Non-spam", "Spam", "Voicemail"]
@@ -3075,7 +3144,7 @@ private struct PhoneReferenceHome: View {
                     .frame(width: 52, height: 52)
                     .background(palette.buttonBlue, in: Circle())
                     .shadow(color: .black.opacity(0.2), radius: 7, x: 0, y: 4)
-            }.buttonStyle(.plain).accessibilityLabel("Open keypad")
+            }.buttonStyle(PhoneSoftPressStyle()).accessibilityLabel("Open keypad")
                 .padding(.trailing, 15).padding(.bottom, 14)
         }
         .background(palette.background)
@@ -3122,7 +3191,7 @@ private struct PhoneReferenceHome: View {
                 Image(systemName: "person.crop.circle.fill").font(.system(size: 27))
                     .foregroundStyle(palette.muted).frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Profile")
-        }.buttonStyle(.plain).foregroundStyle(palette.muted).padding(.horizontal, 12)
+        }.buttonStyle(PhoneSoftPressStyle()).foregroundStyle(palette.muted).padding(.horizontal, 12)
             .padding(.vertical, 1)
             .background(palette.surface, in: Capsule())
             .overlay { Capsule().strokeBorder(palette.border, lineWidth: 0.65) }
@@ -3162,7 +3231,7 @@ private struct PhoneReferenceHome: View {
     private var favoritesCard: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Button { expanded.toggle() } label: {
+                Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { expanded.toggle() } } label: {
                     HStack(spacing: 6) {
                         Text("Favorites").font(.subheadline.weight(.medium))
                         Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption)

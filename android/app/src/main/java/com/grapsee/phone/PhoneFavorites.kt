@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
     }
     val workflowPage=panel in setOf("add","slot")
     DisposableEffect(workflowPage){onSubpageChanged(workflowPage);onDispose{onSubpageChanged(false)}}
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)) {
         Row(Modifier.fillMaxWidth().padding(horizontal=14.dp).heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
             FavIconButton("back","Back",onBack)
@@ -64,7 +65,7 @@ import androidx.compose.ui.unit.sp
             FavIconButton("plus","Add favorite contact",{panel="add"})
             FavIconButton("more","More options",{panel="menu"})
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=8.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(parentScroll).padding(horizontal=15.dp,vertical=8.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.weight(1f).heightIn(min=36.dp).clip(RoundedCornerShape(9.dp)).background(p.card).border(0.65.dp,p.border,RoundedCornerShape(9.dp)).padding(horizontal=10.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
                     FavGlyph("search",p.muted,Modifier.size(17.dp))

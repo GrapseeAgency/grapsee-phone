@@ -69,6 +69,7 @@ import java.time.format.FormatStyle
     fun editFields(){draft=meta;error="";panel="edit"}
     fun info(message:String){error=message;panel="information"}
     val workflowPage=panel in setOf("edit","note","line")
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically){
             DetailIcon("back","Back",p.muted,onBack)
@@ -77,7 +78,7 @@ import java.time.format.FormatStyle
             DetailIcon("edit","Edit contact",p.muted,{editFields()})
             DetailIcon("overflow","More options",p.muted,{panel="menu"})
         }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=9.dp),
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(parentScroll).padding(horizontal=15.dp,vertical=9.dp),
             verticalArrangement=Arrangement.spacedBy(13.dp)){
             DetailCard {
                 Column(Modifier.fillMaxWidth().padding(15.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)){

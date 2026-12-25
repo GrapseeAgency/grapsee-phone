@@ -50,6 +50,7 @@ internal fun simNetworkDefaultLabel(routing:PhoneRoutingState,labels:Map<String,
         notice=if(openPublicPhoneSettings(context))"" else "Android network Settings is unavailable on this device."
     }
     val workflowPage=panel.isNotBlank()&&panel !in setOf("About SIM & Network","SIM & Network options")
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         Row(Modifier.fillMaxWidth().heightIn(min=75.dp).padding(start=4.dp,end=4.dp,top=5.dp),verticalAlignment=Alignment.CenterVertically){
             SimNetworkIconButton("back","Back",onBack)
@@ -57,7 +58,7 @@ internal fun simNetworkDefaultLabel(routing:PhoneRoutingState,labels:Map<String,
             SimNetworkIconButton("info","About SIM and network",{panel="About SIM & Network"})
             SimNetworkIconButton("overflow","More options",{panel="SIM & Network options"})
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start=14.5.dp,end=14.5.dp,top=0.dp,bottom=16.dp)){
+        Column(Modifier.weight(1f).verticalScroll(parentScroll).padding(start=14.5.dp,end=14.5.dp,top=0.dp,bottom=16.dp)){
             if(warning.isNotBlank()||notice.isNotBlank()) Text(listOf(warning,notice).filter{it.isNotBlank()}.joinToString("\n"),color=p.danger,fontSize=11.sp,lineHeight=14.sp,modifier=Modifier.padding(bottom=6.dp))
             SimNetworkSection("SIM CARDS",first=true)
             SimNetworkCard{

@@ -56,13 +56,14 @@ import kotlinx.coroutines.withContext
         }
     }
     val workflowPage=panel=="note"
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)) {
         Row(Modifier.fillMaxWidth().heightIn(min=60.dp).padding(horizontal=12.dp), verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=onBack, modifier=Modifier.semantics{contentDescription="Back"}) { PhoneGlyph("back",p.muted,Modifier.size(23.dp)) }
             Text("Call History", Modifier.weight(1f).semantics { heading() }, fontSize=20.sp, fontWeight=FontWeight.SemiBold, color=p.ink)
             IconButton(onClick={panel="menu"},modifier=Modifier.semantics{contentDescription="Call history options"}) { PhoneGlyph("overflow",p.muted,Modifier.size(23.dp)) }
         }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=14.dp,vertical=12.dp),
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(parentScroll).padding(horizontal=14.dp,vertical=12.dp),
             verticalArrangement=Arrangement.spacedBy(14.dp)) {
             if(warning.isNotBlank()) Text(warning,color=p.danger,fontSize=12.sp)
             if(number.isBlank()) {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -87,14 +88,15 @@ import kotlinx.coroutines.withContext
     fun openAdd(){if(ready){draft="";panel="add"}else panel="help"}
     val workflowPage=panel in setOf("add","help")
     val reviewingAdd=panel=="confirm"
+    val parentScroll=rememberScrollState()
     if(!workflowPage&&!reviewingAdd){
     if(settingsStyle)BlockedSettingsSurface(
         rows,ready,loading,saved,query,searching,notice,
         onBack,{openAdd()},{panel="options"},{query=it.take(100)},{searching=false;query=""},
-        {row->selected=row;panel="remove"},modifier
+        {row->selected=row;panel="remove"},modifier,parentScroll
     ) else Column(modifier.fillMaxSize().background(p.page)){
         SafetyHeader("Blocked Numbers",onBack,"plus",{openAdd()},{panel="help"})
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
+        Column(Modifier.weight(1f).verticalScroll(parentScroll).padding(horizontal=15.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
             SafetyCard {
                 Column(Modifier.padding(horizontal=14.dp,vertical=14.dp),horizontalAlignment=Alignment.CenterHorizontally){
                     val pill=RoundedCornerShape(18.dp)
@@ -195,7 +197,7 @@ import kotlinx.coroutines.withContext
     rows:List<SystemBlockedNumber>,ready:Boolean,loading:Boolean,saved:List<SavedLine>,
     query:String,searching:Boolean,notice:String,
     onBack:()->Unit,onAdd:()->Unit,onMore:()->Unit,onQuery:(String)->Unit,onCloseSearch:()->Unit,
-    onRemove:(SystemBlockedNumber)->Unit,modifier:Modifier
+    onRemove:(SystemBlockedNumber)->Unit,modifier:Modifier,scrollState:ScrollState
 ){
     val p=phonePalette()
     Column(modifier.fillMaxSize().background(p.page)){
@@ -205,7 +207,7 @@ import kotlinx.coroutines.withContext
             IconButton(onClick=onAdd,modifier=Modifier.size(44.dp).semantics{contentDescription="Add number"}){SafetyGlyph("circlePlus",p.muted,Modifier.size(22.dp))}
             IconButton(onClick=onMore,modifier=Modifier.size(40.dp).semantics{contentDescription="More options"}){PhoneGlyph("overflow",p.muted,Modifier.size(20.dp))}
         }
-        NetworkBody(Modifier.weight(1f)){
+        NetworkBody(Modifier.weight(1f),scrollState){
             NetworkSection("GLOBAL BLOCKING RULES",top=2)
             NetworkCard{
                 BlockedSettingRule("Unknown Callers","Automatic blocking of unidentified callers is unavailable.")
@@ -285,9 +287,10 @@ import kotlinx.coroutines.withContext
     val realFlags=history.orEmpty().filter{it.spam&&DialRules.normalize(it.number)==it.number}.map{it.number}.distinct()
     val numbers=(flags.keys.sortedByDescending{flags[it]}+realFlags).distinct()
     val workflowPage=panel in setOf("report","info")
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         SafetyHeader("Caller ID & Spam",onBack,"shield",{onOpenBlocked("")},{panel="info"})
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
+        Column(Modifier.weight(1f).verticalScroll(parentScroll).padding(horizontal=15.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
             SafetyCard{
                 Row(Modifier.fillMaxWidth().heightIn(min=89.dp).padding(14.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
                     SafetyGlyph("shield",Color(0xFF548A95),Modifier.size(27.dp))

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
     val exceptions=saved.filter{!metadata[it.number]?.preferredLineKey.isNullOrBlank()}
     fun label(key:String,empty:String="Ask every time")=if(key.isBlank())empty else accounts[key]?.label ?: "Unavailable line"
     val workflowPage=panel in setOf("work","add","edit")
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         Row(Modifier.fillMaxWidth().heightIn(min=64.dp).padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically) {
             RoutingIcon("back","Back",onBack)
@@ -53,7 +54,7 @@ import androidx.compose.ui.unit.sp
             RoutingIcon("info","About calling lines",{panel="info"})
             RoutingIcon("overflow","Calling line options",{panel="menu"})
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start=15.dp,end=15.dp,top=14.dp,bottom=16.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(parentScroll).padding(start=15.dp,end=15.dp,top=14.dp,bottom=16.dp)) {
             if(warning.isNotBlank()) Text(warning,color=p.danger,fontSize=12.sp,modifier=Modifier.padding(bottom=8.dp))
             RoutingCard{
                 Text("DETECTED CARDS & LINES",Modifier.fillMaxWidth().heightIn(min=27.dp).padding(horizontal=14.dp,vertical=6.dp),fontSize=10.5.sp,lineHeight=14.sp,color=p.muted,fontWeight=FontWeight.Medium)

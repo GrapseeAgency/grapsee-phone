@@ -127,10 +127,11 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
     var query by rememberSaveable{mutableStateOf("")}
     var sheet by rememberSaveable{mutableStateOf("")}
     val filters=listOf("All","Favorites","Unsaved","Transcribed","Star / Flagged")
+    val parentScroll=rememberScrollState()
     if(sheet.isBlank())Column(modifier.fillMaxSize().background(p.page)){
         FeatureHeader("Call Recordings",onBack,subtitle="No recordings created in Grapsee",firstIcon="search",firstLabel="Search recordings",
             onFirst={search=!search;if(!search)query=""},secondIcon="overflow",secondLabel="Recording options",onSecond={sheet="info"})
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)){
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(parentScroll),verticalArrangement=Arrangement.spacedBy(14.dp)){
             if(search)OutlinedTextField(query,{query=it.take(120)},Modifier.fillMaxWidth().padding(horizontal=14.5.dp),singleLine=true,
                 label={Text("Search recordings")},leadingIcon={PhoneSettingGlyph("search",p.muted,Modifier.size(18.dp))})
             Column(Modifier.padding(horizontal=14.5.dp)){

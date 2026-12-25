@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
     var panel by remember{mutableStateOf("")}
     val route=routingLabel.trim().ifBlank{"Android-managed calling line"}
     val workflowPage=panel.isNotBlank()&&panel!="About SIP Calling"
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)) {
         Row(Modifier.fillMaxWidth().heightIn(min=72.dp).padding(start=5.dp,end=6.dp,top=6.dp),
             verticalAlignment=Alignment.CenterVertically) {
@@ -56,7 +57,7 @@ import androidx.compose.ui.unit.sp
             PhoneListButton("info","SIP account availability",{panel="SIP accounts"})
             PhoneListButton("overflow","SIP settings options",{panel="About SIP Calling"})
         }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(parentScroll)
             .padding(start=14.5.dp,end=14.5.dp,top=3.dp,bottom=12.dp)) {
             SipCard {
                 Row(Modifier.fillMaxWidth().heightIn(min=61.dp).clickable(role=Role.Button){panel="Internet & VoIP Calling (SIP)"}

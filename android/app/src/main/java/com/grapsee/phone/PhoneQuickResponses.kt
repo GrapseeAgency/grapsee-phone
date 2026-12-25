@@ -74,6 +74,7 @@ import kotlinx.coroutines.withContext
     // Major panels in global coordinates: 102–211, 246–518, 553–697, 732–820dp.
     // Keep the order/insets at compact widths and let actual text and larger font scales grow.
     val workflowPage=panel in setOf("edit","reorder","gesture")
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)) {
         Row(Modifier.fillMaxWidth().heightIn(min=74.dp).padding(start=5.dp,end=6.dp,top=6.dp),
             verticalAlignment=Alignment.CenterVertically) {
@@ -83,7 +84,7 @@ import kotlinx.coroutines.withContext
             PhoneListButton("plus","Add custom response",{edit(-1)},enabled=!busy&&state!=null&&(state?.templates?.size?:20)<20)
             PhoneListButton("overflow","Quick response options",{panel="menu"})
         }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(parentScroll)
             .padding(start=14.5.dp,end=14.5.dp,top=4.dp,bottom=8.dp)) {
             val current=state
             if(current==null) QuickCard {

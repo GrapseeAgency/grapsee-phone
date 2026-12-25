@@ -2,6 +2,7 @@ package com.grapsee.phone
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,9 +77,10 @@ internal fun scanLocalSpam(history:List<DisplayCall>,flags:Set<String>,now:Long)
             busy=false
         }
     }
+    val parentScroll=rememberScrollState()
     if(info.isBlank())Column(modifier.fillMaxSize().background(p.page)){
         NetworkHeader("Caller ID & Spam",onBack,{info="About Caller ID & Spam"},actionIcon="shield")
-        NetworkBody(Modifier.weight(1f)){
+        NetworkBody(Modifier.weight(1f),parentScroll){
             NetworkSection("PROTECTION & IDENTIFICATION",top=2)
             NetworkCard{
                 NetworkManaged("Caller ID & Spam Protection","No verified caller reputation or identity database.",value="Unavailable",toggle=true,action={info="Caller ID & Spam Protection"})

@@ -167,6 +167,27 @@ final class VisualReferenceTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Account & Settings"].exists)
     }
 
+    func testSoftNavigationRetainsSelectionAndReturnsToOpenedRow() {
+        app.buttons["Home"].tap()
+        tapButton("Missed")
+        XCTAssertTrue(app.staticTexts["Missed unavailable"].waitForExistence(timeout: 5))
+        let favorites = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Favorites")).firstMatch
+        XCTAssertTrue(favorites.exists)
+        favorites.tap()
+        XCTAssertEqual(favorites.value as? String, "Collapsed")
+        tapButton("Profile")
+        tapButton("Local-First Policy")
+        XCTAssertTrue(app.staticTexts["Privacy Policy"].waitForExistence(timeout: 5))
+        app.buttons["Back"].tap()
+        let previous = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Local-First Policy")).firstMatch
+        let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: previous)
+        XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed)
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.staticTexts["Missed unavailable"].waitForExistence(timeout: 5))
+        XCTAssertEqual(favorites.value as? String, "Collapsed")
+        assertNoHandoff()
+    }
+
     func testCaptureNormalCoreRoutesWithoutReadingOrWritingRecords() {
         app.buttons["Home"].tap()
         capture("Call history unavailable", "30-Home-Empty")

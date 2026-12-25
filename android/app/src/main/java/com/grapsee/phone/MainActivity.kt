@@ -571,8 +571,8 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
             warning=""
         }
     }
-    LaunchedEffect(dialog, tab, restoreEditorOnClose) {
-        if (dialog.isEmpty() && tab == 2 && restoreEditorOnClose) {
+    LaunchedEffect(dialog, tab, toolsPage, inWorkflow, restoreEditorOnClose) {
+        if (dialog.isEmpty() && tab == 2 && toolsPage.isEmpty() && !inWorkflow && restoreEditorOnClose) {
             // Wait until the review window is gone before requesting input focus.
             withFrameNanos { }
             editorFocus.requestFocus()
@@ -718,6 +718,10 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     val palette=phonePalette()
     fun goTo(i:Int) {
         focusManager.clearFocus(force=true)
+        (toolsTrail+toolsPage).filter{it.isNotBlank()}.forEach{pageStates.removeState("tool:$it")}
+        pageStates.removeState("search")
+        pageStates.removeState("history-detail")
+        pageStates.removeState("contact-detail")
         inWorkflow=false
         detailNumber=null
         contactNumber=null
@@ -744,6 +748,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     fun pushTool(page:String,initial:String=""){
         if(toolsPage.isBlank()){openTool(page,initial);return}
         if(page==toolsPage)return
+        focusManager.clearFocus(force=true)
         // A link back to an existing parent returns to that route rather than making
         // an Account→Settings→Account loop.
         val existing=toolsTrail.lastIndexOf(page)
@@ -765,6 +770,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         toolsPage=page;voicemailDetail=false;safetyNumber=initial;warning=""
     }
     fun closeTool(){
+        focusManager.clearFocus(force=true)
         pageStates.removeState("tool:$toolsPage")
         inWorkflow=false
         toolsPage=toolsTrail.lastOrNull().orEmpty()
@@ -824,11 +830,13 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
     }
     fun openContact(value:String) {
         if(lines.any{it.number==value}){
+            focusManager.clearFocus(force=true)
             pageStates.removeState("contact-detail");contactNumber=value
         }
     }
     fun openHistory(value:String) {
         if(nativeCalls.orEmpty().any{it.number==value && DialRules.normalize(it.number)==it.number}){
+            focusManager.clearFocus(force=true)
             pageStates.removeState("history-detail");detailNumber=value
         }
     }
@@ -898,6 +906,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         }
     },bottomBar={if(dialog!="save" && !inWorkflow && detailNumber==null && contactNumber==null && !showingSearch && (toolsPage.isEmpty() || toolsPage=="voicemail" && !voicemailDetail&&toolsTrail.isEmpty())) PhoneNavigation(tab,::goTo)}) { insets ->
         pageStates.SaveableStateProvider(visibleKey) {
+        PhoneSoftEntry(visibleKey,allowMotion=returnToCall==null&&dialog.isBlank()) {
         when {
             dialog=="save" -> PhoneAccountTheme {
                 val next=DialRules.saved(lines,chosen,label)
@@ -1070,6 +1079,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                 onSearch={openSearch(it,1)},onRemove=::removeSaved,onUse={goTo(2);number=it},
                 onOpenProfile={openTool("my-card")},onSubpageChanged={inWorkflow=it},
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),warning=warning)
+        }
         }
         }
     }

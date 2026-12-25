@@ -60,9 +60,10 @@ import androidx.compose.ui.unit.sp
         "menu" to "Only supported local tools are available. System and carrier preferences are changed through their own authorized settings."
     )
     val workflowPage=panel.isNotBlank()&&panel !in setOf("history-confirm","settings-confirm","reset","menu")
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         AdvancedHeader("Advanced Settings",onBack,"gear","About advanced settings",{panel="menu"},"overflow","Advanced options",{panel="menu"})
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=14.5.dp),
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(parentScroll).padding(horizontal=14.5.dp),
             verticalArrangement=Arrangement.spacedBy(16.dp)){
             AdvancedGroup("CALLING & DIALER ADVANCED"){
                 AdvancedRow("keypad","SIP / Internet Calling Accounts","VoIP and SIP account availability",onClick=onSip)
@@ -151,9 +152,10 @@ import androidx.compose.ui.unit.sp
     }
     val repo="https://github.com/GrapseeAgency/grapsee-phone"
     val workflowPage=panel in setOf("privacy","terms","licenses","compliance","updates","feedback")
+    val parentScroll=rememberScrollState()
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         AdvancedHeader("About Grapsee Phone",onBack,"help","About help",{panel="help"},"overflow","About options",{panel="help"})
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=14.5.dp),
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(parentScroll).padding(horizontal=14.5.dp),
             verticalArrangement=Arrangement.spacedBy(15.dp)){
             AdvancedCard {
                 Row(Modifier.fillMaxWidth().heightIn(min=94.dp).padding(horizontal=14.5.dp,vertical=15.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){

@@ -61,7 +61,7 @@ assert 'panel="profile"' not in dashboard and 'panel="menu"' not in dashboard
 assert 'onMenu={openTool("menu")}' in android and 'PhoneMenuPage(' in android
 assert 'panel = "Phone menu"' not in ios and 'private var phoneMenuPage: some View' in ios
 assert 'System.getenv("GITHUB_SHA")' in data('android/app/build.gradle.kts')
-assert 'openProfile: { toolPath = [.account] }' in ios and 'private var accountPage: some View' in ios
+assert 'openProfile: { openRootTool(.account) }' in ios and 'private func openRootTool(_ page: PhoneToolPage)' in ios and 'private var accountPage: some View' in ios
 assert '.sheet(isPresented:$editing)' not in ios
 
 assert 'Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI' in android

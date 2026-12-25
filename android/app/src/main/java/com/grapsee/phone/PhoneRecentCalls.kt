@@ -90,7 +90,7 @@ internal fun recentRows(calls:List<DisplayCall>?,filter:RecentFilter):List<Displ
                             },fontSize=12.sp,color=p.muted)
                         }
                     }
-                } else items(groups) { group->
+                } else items(groups,key={it.key}) { group->
                     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text(group.key.uppercase(),fontSize=12.sp,fontWeight=FontWeight.Medium,color=p.muted,
                             modifier=Modifier.padding(start=9.dp).semantics{heading()})

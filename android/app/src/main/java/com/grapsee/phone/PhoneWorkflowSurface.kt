@@ -20,6 +20,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -37,10 +38,12 @@ import androidx.compose.ui.unit.sp
         return
     }
     val p=phonePalette()
-    BackHandler(onBack=onDismissRequest)
+    val focusManager=LocalFocusManager.current
+    fun navigateBack(){focusManager.clearFocus(force=true);onDismissRequest()}
+    BackHandler(onBack=::navigateBack)
     Column(modifier.fillMaxSize().background(p.page).testTag("phoneWorkflowPage")){
         Row(Modifier.fillMaxWidth().heightIn(min=69.dp).padding(start=5.dp,end=5.dp,top=5.dp),verticalAlignment=Alignment.CenterVertically){
-            IconButton(onClick=onDismissRequest,modifier=Modifier.semantics{contentDescription="Back"}){
+            IconButton(onClick=::navigateBack,modifier=Modifier.semantics{contentDescription="Back"}){
                 PhoneGlyph("back",p.muted,Modifier.size(22.dp))
             }
             Box(Modifier.weight(1f).padding(end=12.dp).semantics{heading()}){

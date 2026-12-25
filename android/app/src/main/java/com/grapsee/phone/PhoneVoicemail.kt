@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,9 +61,12 @@ internal fun voicemailEntries(history:List<DisplayCall>?):List<DisplayCall>? =
     val currentEntry=entries.orEmpty().firstOrNull{it==selected}
     val currentLine=lines.firstOrNull{it.contactKey()==selectedLineKey}
     val names=saved.associateBy{it.number}
-    fun openLine(line:AvailableLine){selected=null;selectedLineKey=line.contactKey();onDetail(true)}
-    fun openEntry(entry:DisplayCall){selected=entry;selectedLineKey=null;onDetail(true)}
-    fun openStatus(){selected=null;selectedLineKey=lines.singleOrNull()?.contactKey();onDetail(true)}
+    val inboxScroll=rememberScrollState()
+    val detailScroll=rememberScrollState()
+    val scrollScope=rememberCoroutineScope()
+    fun openLine(line:AvailableLine){scrollScope.launch{detailScroll.scrollTo(0)};selected=null;selectedLineKey=line.contactKey();onDetail(true)}
+    fun openEntry(entry:DisplayCall){scrollScope.launch{detailScroll.scrollTo(0)};selected=entry;selectedLineKey=null;onDetail(true)}
+    fun openStatus(){scrollScope.launch{detailScroll.scrollTo(0)};selected=null;selectedLineKey=lines.singleOrNull()?.contactKey();onDetail(true)}
     LaunchedEffect(detail,entries,lines){
         if(detail && selected!=null && currentEntry==null){selected=null;onDetail(false)}
         if(detail && selectedLineKey!=null && currentLine==null){selectedLineKey=null;onDetail(false)}
@@ -107,7 +111,7 @@ internal fun voicemailEntries(history:List<DisplayCall>?):List<DisplayCall>? =
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=14.5.dp),
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(if(detail)detailScroll else inboxScroll).padding(horizontal=14.5.dp),
             verticalArrangement=Arrangement.spacedBy(14.dp)){
             if(!detail){
                 VoiceCard(minHeight=73){

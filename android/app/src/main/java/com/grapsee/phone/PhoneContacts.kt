@@ -83,7 +83,7 @@ import kotlinx.coroutines.launch
         Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=10.dp).clip(RoundedCornerShape(9.dp)).border(0.65.dp,p.border,RoundedCornerShape(9.dp)).background(p.card).heightIn(min=35.dp).padding(horizontal=10.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             PhoneGlyph("search",p.muted,Modifier.size(17.dp))
-            BasicTextField(search,{search=it.take(256)},Modifier.weight(1f),singleLine=true,
+            BasicTextField(search,{search=it.take(256);listScope.launch{listState.scrollToItem(0)}},Modifier.weight(1f),singleLine=true,
                 textStyle=TextStyle(fontSize=13.sp,color=p.ink),cursorBrush=SolidColor(p.accent),
                 decorationBox={inner->Box{if(search.isEmpty()) Text("Search ${lines.size} contacts...",color=p.muted,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis);inner()}})
             ContactsIcon("mic","Voice search",{panel="voice"},32)
@@ -92,7 +92,7 @@ import kotlinx.coroutines.launch
             listOf("All","Local / On-Device","GrapMail Synced","Favorites","Groups / Labels").forEach { item ->
                 val active=filter==item
                 Row(Modifier.clip(RoundedCornerShape(7.dp)).background(if(active)p.accent else p.chip).border(0.65.dp,if(active)p.accent else p.border,RoundedCornerShape(7.dp))
-                    .clickable(role=Role.Button){filter=item;group="";if(item=="Groups / Labels")panel="groups"}
+                    .clickable(role=Role.Button){if(filter!=item){listScope.launch{listState.scrollToItem(0)}};filter=item;group="";if(item=="Groups / Labels")panel="groups"}
                     .padding(horizontal=9.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text(if(item=="Groups / Labels" && group.isNotBlank()) group else item,color=if(active)Color.White else p.ink,fontSize=10.sp,lineHeight=13.sp)
                     if(item=="Groups / Labels"){Spacer(Modifier.width(4.dp));PhoneGlyph("down",if(active)Color.White else p.muted,Modifier.size(10.dp))}
