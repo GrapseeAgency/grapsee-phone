@@ -125,7 +125,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
     var query by rememberSaveable{mutableStateOf("")}
     var sheet by rememberSaveable{mutableStateOf("")}
     val filters=listOf("All","Favorites","Unsaved","Transcribed","Star / Flagged")
-    Column(modifier.fillMaxSize().background(p.page)){
+    if(sheet.isBlank())Column(modifier.fillMaxSize().background(p.page)){
         FeatureHeader("Call Recordings",onBack,subtitle="No recordings created in Grapsee",firstIcon="search",firstLabel="Search recordings",
             onFirst={search=!search;if(!search)query=""},secondIcon="overflow",secondLabel="Recording options",onSecond={sheet="info"})
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)){
@@ -211,7 +211,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
             }
         }
     }
-    if(sheet.isNotBlank())PhoneSheet(onDismissRequest={sheet=""},title={Text(if(sheet=="storage")"Audio Storage" else "Call Recording")},
+    if(sheet.isNotBlank())PhoneWorkflowSurface(fullPage=true,modifier=modifier,onDismissRequest={sheet=""},title={Text(if(sheet=="storage")"Audio Storage" else "Call Recording")},
         text={Text(if(sheet=="storage")"There are no Grapsee recording files to manage or auto-delete." else "This app cannot capture ordinary cellular call audio with its current Android access. The default Phone role does not grant privileged call recording. No microphone or recording permission is requested. Private text call notes remain available in Call History.")},
         confirmButton={TextButton(onClick={sheet=""}){Text("Close")}})
 }

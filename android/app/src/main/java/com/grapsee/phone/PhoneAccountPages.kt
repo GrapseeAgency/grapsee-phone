@@ -1,6 +1,7 @@
 package com.grapsee.phone
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -52,20 +59,23 @@ import androidx.compose.ui.unit.sp
             Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
                 Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(p.badge),
-                        contentAlignment=Alignment.Center){PhoneSettingGlyph("person",p.accent,Modifier.size(23.dp))}
+                        contentAlignment=Alignment.Center){AccountMailMark(p.accent)}
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                        Text(if(!profileReady)"Local profile status unavailable" else "Guest · Local Phone",
+                        Text("GrapMail account",
                             fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
+                        Text(if(profileReady)"Guest · Local Phone" else "Local profile status unavailable",fontSize=12.sp,lineHeight=17.sp,color=p.muted)
                         if(profileReady&&(profile.name.isNotBlank()||profile.email.isNotBlank()))
                             Text(listOf(profile.name,profile.email).filter{it.isNotBlank()}.joinToString(" · "),fontSize=12.sp,lineHeight=17.sp,color=p.muted)
-                        Text("Your saved numbers and calling preferences stay on this device. No Grapsee account is connected.",
+                        Text("Phone is not linked. Saved numbers and calling preferences stay on this device.",
                             fontSize=12.sp,lineHeight=17.sp,color=p.muted)
                     }
                 }
                 AccountPrimary("Edit My Card","Manage your on-device name and email",enabled=profileReady,
                     onClick={onOpen("my-card")},tag="account-my-card")
-                Text("No sign-in is required to use Phone.",Modifier.fillMaxWidth(),color=p.muted,
-                    fontSize=12.sp,lineHeight=16.sp,textAlign=TextAlign.Center)
+                Box(Modifier.fillMaxWidth().heightIn(min=40.dp).clickable(role=Role.Button){onOpen("account-info")}
+                    .padding(horizontal=6.dp,vertical=7.dp),contentAlignment=Alignment.Center){
+                    Text("Account connection unavailable",color=p.muted,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
+                }
             }
         }
         AccountSection("PHONE SETTINGS"){
@@ -90,7 +100,46 @@ import androidx.compose.ui.unit.sp
             AccountRow("About Grapsee Phone","Version & support","info","Installed version and available capabilities",{onOpen("about")},last=true,tag="account-about")
         }
         AccountFooter("Local-first privacy. An internet connection is not required to use local Phone tools; calls still require supported carrier service.")
+        PhoneBuildFooter()
     }
+}
+
+/** The Home hamburger is a real destination, not a long navigation sheet. */
+@Composable internal fun PhoneMenuPage(readiness:DialerReadiness?,onBack:()->Unit,
+    onOpen:(String)->Unit,modifier:Modifier=Modifier){
+    AccountFrame("Phone",onBack,modifier,"phone-menu-page"){
+        AccountSection("PHONE"){
+            AccountRow("Recent Calls","Call history","clock","Review supported Android call records",{onOpen("recents")},tag="menu-recents")
+            AccountRow("Favorites & Speed Dial","Local numbers","star","Manage your favorite contacts and assignments",{onOpen("favorites")},tag="menu-favorites")
+            AccountRow("Saved contacts","On this device","contacts","Open your local saved numbers",{onOpen("contacts")},tag="menu-contacts")
+            AccountRow("Keypad","Dial a number","keypad","Enter and review a number before calling",{onOpen("keypad")},tag="menu-keypad")
+            AccountRow("Phone Search","Find","search","Search saved contacts and available history",{onOpen("search")},last=true,tag="menu-search")
+        }
+        AccountSection("CALLING & SAFETY"){
+            AccountRow("Voicemail","Carrier managed","voicemail","Review mailbox availability",{onOpen("voicemail")},tag="menu-voicemail")
+            AccountRow("SIM & Calling Line","App preferences","sim","Choose supported Android accounts and routing",{onOpen("lines")},tag="menu-lines")
+            AccountRow("Blocked Numbers","Android blocklist","block","Review supported number blocking",{onOpen("blocked")},tag="menu-blocked")
+            AccountRow("Caller ID & Spam","Local flags","shield","Manage your private warnings",{onOpen("safety")},last=true,tag="menu-safety")
+        }
+        AccountSection("SETTINGS"){
+            AccountRow("Account & Settings","Local guest","person","Profile, preferences and privacy",{onOpen("account")},tag="menu-account")
+            AccountRow("Phone Settings","Preferences","gear","Calling, audio and accessibility settings",{onOpen("settings")},tag="menu-settings")
+            AccountRow(if(readiness?.isDefault==true)"Default Phone & Permissions" else "Set as default phone",
+                if(readiness?.isDefault==true)"Granted" else "Review access","phone","See the Android role and feature permission controls",{onOpen("permissions")},last=true,tag="menu-permissions")
+        }
+        AccountFooter("Grapsee Phone · Local-first communication")
+        PhoneBuildFooter()
+    }
+}
+
+@Composable private fun PhoneBuildFooter(){
+    val p=phonePalette()
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val version=remember(context){
+        runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull()
+    }
+    if(!version.isNullOrBlank())Text("Grapsee Phone · Version $version",Modifier.fillMaxWidth().testTag("phone-installed-version"),
+        color=p.muted,fontSize=10.5.sp,lineHeight=15.sp,textAlign=TextAlign.Center)
 }
 
 @Composable internal fun PhoneMyCardPage(
@@ -334,6 +383,18 @@ private val accountShape=RoundedCornerShape(12.dp)
         }
     }
 }
+/** Same authored paper-plane contour as Calendar's account card. */
+@Composable private fun AccountMailMark(color:Color){
+    Canvas(Modifier.size(23.dp)){
+        val u=size.minDimension/24f
+        drawPath(Path().apply{
+            moveTo(2f*u,10.4f*u);lineTo(21.2f*u,3.5f*u);lineTo(15.2f*u,21.2f*u)
+            lineTo(11.3f*u,13.7f*u);close()
+        },color,style=Stroke(1.6f*u,cap=StrokeCap.Round,join=StrokeJoin.Round))
+        drawLine(color,Offset(11.3f*u,13.7f*u),Offset(20.6f*u,4.2f*u),1.6f*u,StrokeCap.Round)
+    }
+}
+
 @Composable private fun AccountFooter(text:String){
     val p=phonePalette()
     Row(Modifier.fillMaxWidth().clip(accountShape).border(.7.dp,p.border,accountShape).background(p.chip).padding(horizontal=10.dp,vertical=9.dp),

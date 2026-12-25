@@ -68,7 +68,7 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
     LaunchedEffect(accessibility){
         if(!accessibility) while(true){volume=currentRingVolume(context);delay(1500)}
     }
-    Column(modifier.fillMaxSize().background(p.page)){
+    if(panel.isBlank())Column(modifier.fillMaxSize().background(p.page)){
         Row(Modifier.fillMaxWidth().heightIn(min=63.dp).padding(start=4.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically){
             AudioIconButton("back","Back",onBack)
             Text(if(accessibility)"Accessibility" else "Sounds & Vibration",Modifier.weight(1f).padding(start=6.dp,end=3.dp),fontSize=16.5.sp,lineHeight=21.sp,fontWeight=FontWeight.Medium,color=p.ink)
@@ -138,7 +138,7 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
             }
         }
     }
-    if(panel.isNotBlank()) PhoneSheet(onDismissRequest={panel=""},title={Text(if(panel=="info")"About these settings" else "Settings options")},
+    if(panel.isNotBlank()) PhoneWorkflowSurface(fullPage=true,modifier=modifier,onDismissRequest={panel=""},title={Text(if(panel=="info")"About these settings" else "Settings options")},
         text={
             Text("Grapsee controls only its own dialpad and interaction preferences. Device-wide sound, ringing, caption and hearing options are managed by Android. Availability varies by device.")
             TextButton(onClick={panel="";if(accessibility)systemAccess() else systemSound()}){Text(if(accessibility)"Open Android accessibility settings" else "Open Android sound settings")}

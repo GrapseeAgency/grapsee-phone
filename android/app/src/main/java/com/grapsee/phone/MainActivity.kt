@@ -891,7 +891,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
         // Real Telecom calls are still handled by the independent InCallService activity.
         // If a call remains active while navigating account or editors, keep the genuine
         // return affordance available without replacing a local form or synthesizing a call.
-        if(returnToCall!=null&&(visibleKey!="home"&&visibleKey!="keypad")){
+        if(returnToCall!=null&&(inWorkflow||(visibleKey!="home"&&visibleKey!="keypad"))){
             Surface(color=palette.card,modifier=Modifier.fillMaxWidth().statusBarsPadding().displayCutoutPadding()){
                 TextButton(onClick=returnToCall,modifier=Modifier.fillMaxWidth()) {Text("Return to call")}
             }
@@ -905,6 +905,16 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                     busy,warning,onName={label=it;warning=""},onSave={if(next!=null)persist(next)},
                     canSave=next!=null&&readable,onBack=::cancelSave,modifier=Modifier.fillMaxSize().padding(insets).imePadding())
             }
+            toolsPage=="menu" -> PhoneMenuPage(readiness,::closeTool,onOpen={destination->
+                when(destination){
+                    "contacts"->goTo(1)
+                    "keypad"->goTo(2)
+                    "recents"->openRecents()
+                    "favorites"->{goTo(0);showingFavorites=true}
+                    "search"->{goTo(0);openSearch()}
+                    else->pushTool(destination)
+                }
+            },modifier=Modifier.fillMaxSize().padding(insets).imePadding())
             toolsPage=="account" -> PhoneAccountPage(localProfile,contactsMetaReady,readiness,availableLines,
                 linesLoading||linesUnavailable,onBack=::closeTool,onOpen={pushTool(it)},modifier=Modifier.fillMaxSize().padding(insets).imePadding())
             toolsPage=="my-card" -> PhoneMyCardPage(localProfile,contactsMetaReady,busy,warning,
@@ -1013,7 +1023,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                 onFavorites={showingFavorites=true},onHistory=::openHistory,onRecentCalls=::openRecents,
                 onSearch={openSearch(it)},onVoicemail={openTool("voicemail")},onCallingLines={openTool("lines")},
                 onBlocked={openTool("blocked",it)},onSafety={openTool("safety",it)},onSettings={openTool("settings")},returnToCall=returnToCall,
-                flaggedNumbers=flaggedNumbers,onAccount={openTool("account")}
+                flaggedNumbers=flaggedNumbers,onAccount={openTool("account")},onMenu={openTool("menu")}
             )
             tab==2 -> PhoneKeypad(
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),number=number,
@@ -1043,6 +1053,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                 onDelete={if(editorFocused) focusManager.clearFocus(force=true);number=number.dropLast(1);warning="";draftFeedback=if(number.isEmpty()) "Phone number cleared." else null},
                 onClear={number="";warning="";draftFeedback="Phone number cleared."},
                 onReview={review()},onSave={saveNumber()},onSuggestion={number=it;draftFeedback=null;warning=""},onCallingLines={openTool("lines")},interaction=interaction,
+                onSubpageChanged={inWorkflow=it},
                 setup={
                     if(returnToCall!=null) TextButton(onClick=returnToCall){Text("Return to call")}
                     if(readiness!=null) PhoneSetupCard(readiness,roleStatus,requestRole,requestCalling,

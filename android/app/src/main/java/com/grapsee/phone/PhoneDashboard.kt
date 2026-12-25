@@ -237,7 +237,7 @@ data class DisplayCall(
     requestCalling:(()->Unit)?=null, requestHistory:(()->Unit)?=null,
     requestNotifications:(()->Unit)?=null, requestFullScreen:(()->Unit)?=null,
     nativeCalls:List<DisplayCall>?=null, historyLoading:Boolean=false,roleStatus:String="",
-    flaggedNumbers:Set<String>?=null,onAccount:()->Unit=onContacts
+    flaggedNumbers:Set<String>?=null,onAccount:()->Unit=onContacts,onMenu:()->Unit=onAccount
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableIntStateOf(0) }
@@ -263,7 +263,7 @@ data class DisplayCall(
         Row(Modifier.padding(start=15.dp,end=15.dp,top=9.dp,bottom=15.dp).fillMaxWidth()
             .clip(CircleShape).background(p.card).border(0.65.dp,p.border,CircleShape)
             .heightIn(min=49.dp).padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically) {
-            GlyphButton("menu","Phone menu",{focus.clearFocus();panel="menu"},p.muted)
+            GlyphButton("menu","Phone menu",{focus.clearFocus();onMenu()},p.muted)
             Box(Modifier.weight(1f).heightIn(min=44.dp).clickable(role=Role.Button){onSearch(query)}
                 .semantics{contentDescription="Search contacts and call log"},contentAlignment=Alignment.CenterStart) {
                 Text("Search contacts & call log…",color=p.muted,fontSize=13.sp,lineHeight=17.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -399,25 +399,10 @@ data class DisplayCall(
         }
     }
     if(panel.isNotEmpty()) {
-        PhoneSheet(onDismissRequest={panel=""},title={Text(when(panel){"menu"->"Phone";"block"->"Block or report";else->"Voice search"})},
+        PhoneSheet(onDismissRequest={panel=""},title={Text(if(panel=="block")"Block or report" else "Voice search")},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     when(panel) {
-                        "menu" -> {
-                            Text("Local-first phone tools")
-                            TextButton(onClick={panel="";onAccount()}) {Text("Account & Settings")}
-                            TextButton(onClick={panel="";onSettings()}) {Text("Phone Settings")}
-                            TextButton(onClick={panel="";onContacts()}) {Text("Saved contacts")}
-                            TextButton(onClick={panel="";onKeypad()}) {Text("Keypad")}
-                            TextButton(onClick={panel="";onFavorites()}) {Text("Favorites & Speed Dial")}
-                            TextButton(onClick={panel="";onRecentCalls()}) {Text("Recent Calls")}
-                            TextButton(onClick={panel="";onSearch("")}) {Text("Phone Search")}
-                            TextButton(onClick={panel="";onVoicemail()}) {Text("Voicemail")}
-                            TextButton(onClick={panel="";onCallingLines()}) {Text("SIM & Calling Line")}
-                            TextButton(onClick={panel="";onBlocked("")}) {Text("Blocked Numbers")}
-                            TextButton(onClick={panel="";onSafety("")}) {Text("Caller ID & Spam")}
-                            if(requestDefault!=null && !isDefault) TextButton(onClick={panel="";requestDefault()}) {Text("Set as default phone")}
-                        }
                         "block" -> {
                             Text("Review a number block or a private local spam flag. Nothing is changed until you confirm.")
                             TextButton(onClick={panel="";onBlocked(blockNumber)}){Text("Review system block")}

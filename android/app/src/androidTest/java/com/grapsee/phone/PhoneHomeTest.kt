@@ -35,12 +35,16 @@ class PhoneHomeTest {
         ui.onNodeWithText("SIM & Calling Line").performScrollTo().performClick()
         ui.onNodeWithText("SIM & Calling Line").assertExists()
         ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phone-menu-page").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
         ui.onNodeWithTag("phoneTab_2").performClick()
         ui.onNodeWithContentDescription("Continue to phone").assertIsNotEnabled()
     }
     @Test fun settingsRoutesAndNestedBackAreReachableWithoutHandoff() {
         ui.setContent { PhoneTheme { PhoneHome(Memory()) { error("No call expected") } } }
         ui.onNodeWithContentDescription("Phone menu").performClick()
+        ui.onNodeWithTag("phone-menu-page").assertExists()
+        ui.onAllNodes(isDialog()).assertCountEquals(0)
         ui.onNodeWithText("Phone Settings").performScrollTo().performClick()
         ui.onNodeWithText("Call Recording").performScrollTo().performClick()
         ui.onNodeWithText("Call Recordings").assertExists()
@@ -58,6 +62,8 @@ class PhoneHomeTest {
         ui.onNodeWithText("Advanced Settings").assertExists()
         ui.onNodeWithContentDescription("Back").performClick()
         ui.onNodeWithText("Phone Settings").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phone-menu-page").assertExists()
         ui.onNodeWithContentDescription("Back").performClick()
         ui.onNodeWithTag("phoneTab_0").assertExists()
     }

@@ -57,7 +57,10 @@ assert 'ContactMetaStore(applicationContext)' in android
 assert 'onAccount={openTool("account")}' in android and 'PhoneAccountPage(' in android
 assert all(name in android for name in ('PhoneMyCardPage(', 'PhonePermissionPage(', 'PhonePrivacyPage(', 'PhoneAppearancePage(', 'PhoneSaveNumberPage('))
 assert 'pageStates.SaveableStateProvider(visibleKey)' in android and 'PhoneWorkflowSurface(' in data('android/app/src/main/java/com/grapsee/phone/PhoneWorkflowSurface.kt')
-assert 'panel="profile"' not in dashboard
+assert 'panel="profile"' not in dashboard and 'panel="menu"' not in dashboard
+assert 'onMenu={openTool("menu")}' in android and 'PhoneMenuPage(' in android
+assert 'panel = "Phone menu"' not in ios and 'private var phoneMenuPage: some View' in ios
+assert 'System.getenv("GITHUB_SHA")' in data('android/app/build.gradle.kts')
 assert 'openProfile: { toolPath = [.account] }' in ios and 'private var accountPage: some View' in ios
 assert '.sheet(isPresented:$editing)' not in ios
 

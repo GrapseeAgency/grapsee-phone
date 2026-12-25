@@ -138,7 +138,7 @@ struct PhoneHome: View {
             else if let info = settingsInfo { settingsInformationSheet(info) }
             else if editing { saveNumberPage }
             else if let tool = toolPath.last {
-                if tool == .account { accountPage } else { phoneToolPage(tool) }
+                if tool == .account { accountPage } else if tool == .menu { phoneMenuPage } else { phoneToolPage(tool) }
             } else if let detail = selectedDetail {
                 if detailHistory { history(detail) } else { contactDetail(detail) }
             } else if tab == 4 {
@@ -154,6 +154,7 @@ struct PhoneHome: View {
                     openFavorites: { tab = 3 },
                     openRecent: { tab = 4 },
                     openTools: { toolPath = [.tools] },
+                    openMenu: { toolPath = [.menu] },
                     openMailbox: { toolPath = [.voicemail] },
                     openSettings: { toolPath = [.settings] },
                     openProfile: { toolPath = [.account] },
@@ -1095,6 +1096,7 @@ struct PhoneHome: View {
     }
     private enum PhoneToolPage: String, CaseIterable {
         case account = "Account & Settings"
+        case menu = "Phone"
         case tools = "Phone tools"
         case incoming = "Incoming Call"
         case outgoing = "Outgoing Call"
@@ -1617,6 +1619,7 @@ struct PhoneHome: View {
                     if ![PhoneToolPage.incoming, .outgoing, .active, .conference].contains(tool) { toolHeader(tool) }
                     switch tool {
                 case .account: accountPage
+                case .menu: phoneMenuPage
                 case .tools:
                     VStack(spacing: 8) {
                         sheetOption("Incoming Call", detail: "System call handling", icon: "phone.arrow.down.left") { openTool(.incoming) }
@@ -2424,6 +2427,9 @@ struct PhoneHome: View {
             case "Release information":
                 Text("The installed bundle reports the version shown here. This is a development source preview; no App Store release or update service is verified.").font(.subheadline).foregroundStyle(palette.ink)
                 Link("View the public source", destination: URL(string: "https://github.com/GrapseeAgency/grapsee-phone")!).font(.subheadline).foregroundStyle(palette.blue)
+            case "About your Phone account":
+                Text("GrapMail is not connected to Phone. A My Card name or email is a local label, not a signed-in account. Saved numbers and calling preferences remain on this device.").font(.subheadline).foregroundStyle(palette.ink)
+                Text("No cloud synchronization or account connection is available. Use local Phone tools without signing in.").font(.subheadline).foregroundStyle(palette.muted)
             case "Default Phone & Permissions":
                 Text("Grapsee Phone is not a default cellular dialer on iPhone. Calls are reviewed and handed to system Phone. No call history, contacts or live cellular-call controls are accessed.").font(.subheadline).foregroundStyle(palette.ink)
                 Text("Manage system calling options in iPhone Settings. No permissions or roles are changed by opening this page.").font(.subheadline).foregroundStyle(palette.muted)
@@ -2508,6 +2514,55 @@ struct PhoneHome: View {
         }.background(palette.background.ignoresSafeArea())
     }
 
+    private var phoneMenuPage: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 7) {
+                Button(action: popTool) { Image(systemName: "chevron.left").frame(width: 42, height: 44) }
+                    .accessibilityLabel("Back")
+                Text("Phone").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+            }.buttonStyle(.plain).foregroundStyle(palette.ink).padding(.horizontal, 8)
+            palette.border.frame(height: 0.65).accessibilityHidden(true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 15) {
+                    settingsCaption("PHONE")
+                    toolCard {
+                        VStack(spacing: 0) {
+                            settingsRow("Recent Calls", "System call history availability", icon: "clock") { toolPath=[]; tab=4 }
+                            rowDivider()
+                            settingsRow("Favorites & Speed Dial", "Local favorite contacts", icon: "star") { toolPath=[]; tab=3 }
+                            rowDivider()
+                            settingsRow("Saved numbers", "Local saved contacts", icon: "person.2") { toolPath=[]; tab=1 }
+                            rowDivider()
+                            settingsRow("Keypad", "Prepare a number for review", icon: "circle.grid.3x3.fill") { toolPath=[]; tab=0 }
+                            rowDivider()
+                            settingsRow("Phone Search", "Find your saved numbers", icon: "magnifyingglass") { toolPath=[]; openPhoneSearch(from:2) }
+                        }
+                    }
+                    settingsCaption("CALLING & SAFETY")
+                    toolCard {
+                        VStack(spacing: 0) {
+                            settingsRow("Voicemail", "Carrier service availability", icon: "recordingtape") { openTool(.voicemail) }
+                            rowDivider()
+                            settingsRow("Phone tools", "System calling and local tools", icon: "phone.circle") { openTool(.tools) }
+                        }
+                    }
+                    settingsCaption("SETTINGS")
+                    toolCard {
+                        VStack(spacing: 0) {
+                            settingsRow("Account & Settings", "Local guest profile and privacy", icon: "person.crop.circle") { openTool(.account) }
+                            rowDivider()
+                            settingsRow("Phone Settings", "Calling and local preferences", icon: "gearshape") { openTool(.settings) }
+                            rowDivider()
+                            settingsRow("Default Phone & Permissions", "System Phone handles calls", icon: "phone.circle") { settingsInfo="Default Phone & Permissions" }
+                        }
+                    }
+                    Text("Grapsee Phone · " + appVersion).font(.caption2).foregroundStyle(palette.muted).frame(maxWidth:.infinity)
+                }.padding(.horizontal,14).padding(.vertical,13).frame(maxWidth:540).frame(maxWidth:.infinity)
+            }
+        }.background(palette.background.ignoresSafeArea())
+    }
+
     private var accountPage: some View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
@@ -2525,13 +2580,14 @@ struct PhoneHome: View {
                     toolCard {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: "person.crop.circle").font(.system(size: 21, weight: .medium))
+                                Image(systemName: "paperplane").font(.system(size: 21, weight: .medium))
                                     .foregroundStyle(palette.blue).frame(width: 34, height: 36)
                                     .background(palette.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("Guest · Local Phone").font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink)
-                                    Text(myCard.name.isEmpty ? "On this device · No account connected" : myCard.name + " · Local My Card")
+                                    Text("GrapMail account").font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink)
+                                    Text("Guest · Local Phone").font(.caption.weight(.medium)).foregroundStyle(palette.muted)
+                                    Text(myCard.name.isEmpty ? "Phone is not linked. Saved numbers and calling preferences stay on this device." : myCard.name + " · Local My Card. No account connected.")
                                         .font(.caption).foregroundStyle(palette.muted)
                                 }
                                 Spacer(minLength: 0)
@@ -2542,8 +2598,10 @@ struct PhoneHome: View {
                                     .frame(maxWidth: .infinity, minHeight: 44)
                                     .background(palette.buttonBlue, in: RoundedRectangle(cornerRadius: 10))
                             }.buttonStyle(.plain).disabled(!canSave)
-                            Text("No account is required. Your local profile is independent of system contacts.")
-                                .font(.caption).foregroundStyle(palette.muted)
+                            Button { settingsInfo = "About your Phone account" } label: {
+                                Text("Account connection unavailable").font(.caption.weight(.medium)).foregroundStyle(palette.muted)
+                                    .frame(maxWidth: .infinity, minHeight: 40)
+                            }.buttonStyle(.plain)
                         }.padding(12)
                     }
                     settingsCaption("PHONE SETTINGS")
@@ -2743,6 +2801,7 @@ private struct PhoneReferenceHome: View {
     let openFavorites: () -> Void
     let openRecent: () -> Void
     let openTools: () -> Void
+    let openMenu: () -> Void
     let openMailbox: () -> Void
     let openSettings: () -> Void
     let openProfile: () -> Void
@@ -2799,18 +2858,8 @@ private struct PhoneReferenceHome: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 14) {
                         Text(active).font(.title3.weight(.semibold)).foregroundStyle(palette.ink)
-                        if active == "Phone menu" {
-                            panelAction("Recent Calls", "clock.arrow.circlepath") { panel = nil; openRecent() }
-                            panelAction("Voicemail", "recordingtape") { panel = nil; openMailbox() }
-                            panelAction("Phone tools", "phone.circle") { panel = nil; openTools() }
-                            panelAction("Phone Settings", "gearshape") { panel = nil; openSettings() }
-                            panelAction("Favorites & Speed Dial", "star.fill") { panel = nil; openFavorites() }
-                            panelAction("Saved numbers", "person.2.fill") { panel = nil; openSaved() }
-                            panelAction("Keypad", "circle.grid.3x3.fill") { panel = nil; openKeypad() }
-                        } else {
-                            Text("Voice search is not available in this version. Enter a name or number in the search field.")
-                                .font(.body).foregroundStyle(palette.muted)
-                        }
+                        Text("Voice search is not available in this version. Enter a name or number in the search field.")
+                            .font(.body).foregroundStyle(palette.muted)
                         Divider()
                         Button("Close") { panel = nil }.font(.body.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(palette.blue)
@@ -2823,21 +2872,9 @@ private struct PhoneReferenceHome: View {
             }
         }
     }
-    private func panelAction(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Image(systemName: icon).foregroundStyle(palette.blue)
-                Text(title).foregroundStyle(palette.ink)
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(palette.muted)
-            }.padding(12).frame(minHeight: 44)
-                .background(palette.inset, in: RoundedRectangle(cornerRadius: 13))
-        }.buttonStyle(.plain)
-    }
-
     private var searchBar: some View {
         HStack(spacing: 4) {
-            Button { searching = false; panel = "Phone menu" } label: {
+            Button { searching = false; openMenu() } label: {
                 Image(systemName: "line.3.horizontal").font(.system(size: 18, weight: .semibold))
                     .frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Phone menu")

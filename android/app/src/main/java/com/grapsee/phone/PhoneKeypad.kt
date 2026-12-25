@@ -64,6 +64,7 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
     onReview:()->Unit,onSave:()->Unit,onSuggestion:(String)->Unit,
     onCallingLines:()->Unit={},
     interaction:PhoneInteractionState=PhoneInteractionState(),
+    onSubpageChanged:(Boolean)->Unit={},
     setup:@Composable ()->Unit
 ) {
     val p=phonePalette()
@@ -96,6 +97,7 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
     val inspected=DialRules.inspect(number)
     val normalized=inspected.number
     var choosingLine by rememberSaveable { mutableStateOf(false) }
+    DisposableEffect(choosingLine){onSubpageChanged(choosingLine);onDispose{onSubpageChanged(false)}}
     val selected=lines.firstOrNull { it.handle==selectedLine }
     val suggestions=remember(number,saved,history) {
         val q=DialRules.normalize(number)
@@ -116,7 +118,7 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
             results.values.take(3)
         }
     }
-    BoxWithConstraints(modifier.background(p.page)) {
+    if(!choosingLine)BoxWithConstraints(modifier.background(p.page)) {
         val compact=maxWidth<340.dp
         val scale=LocalDensity.current.fontScale
         val keySize=minOf((if(interaction.largeDialpad)76.dp else 62.dp) * scale.coerceIn(1f,1.55f),(maxWidth-48.dp)/3)
@@ -225,7 +227,7 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
             }
         }
     }
-    if(choosingLine) PhoneSheet(onDismissRequest={choosingLine=false},title={Text("Calling line")},
+    if(choosingLine) PhoneWorkflowSurface(fullPage=true,modifier=modifier,onDismissRequest={choosingLine=false},title={Text("Calling line")},
         text={Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Text("Choose an available system line. Android and your carrier control calling.")
             TextButton(onClick={onLine(null);choosingLine=false}) { Text("Ask at review"+if(selectedLine==null) " · Selected" else "") }

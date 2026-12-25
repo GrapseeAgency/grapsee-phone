@@ -76,7 +76,7 @@ internal fun scanLocalSpam(history:List<DisplayCall>,flags:Set<String>,now:Long)
             busy=false
         }
     }
-    Column(modifier.fillMaxSize().background(p.page)){
+    if(info.isBlank())Column(modifier.fillMaxSize().background(p.page)){
         NetworkHeader("Caller ID & Spam",onBack,{info="About Caller ID & Spam"},actionIcon="shield")
         NetworkBody(Modifier.weight(1f)){
             NetworkSection("PROTECTION & IDENTIFICATION",top=2)
@@ -131,7 +131,7 @@ internal fun scanLocalSpam(history:List<DisplayCall>,flags:Set<String>,now:Long)
             NetworkFooter("Local-only privacy · No contacts, call logs, personal labels or numbers are uploaded. No automatic call or message suppression is enabled here.")
         }
     }
-    if(info.isNotBlank())PhoneSheet(onDismissRequest={info=""},title={Text(info)},text={Text("This feature is not connected to a caller reputation service, verified business directory or automatic filtering. The local warning option uses only your manual labels; review individual blocked numbers or your local flags.")},confirmButton={TextButton(onClick={info="";onOpenManualFlags()}){Text("Manual flags")}},dismissButton={TextButton(onClick={info=""}){Text("Close")}})
+    if(info.isNotBlank())PhoneWorkflowSurface(fullPage=true,modifier=modifier,onDismissRequest={info=""},title={Text(info)},text={Text("This feature is not connected to a caller reputation service, verified business directory or automatic filtering. The local warning option uses only your manual labels; review individual blocked numbers or your local flags.")},confirmButton={TextButton(onClick={info="";onOpenManualFlags()}){Text("Manual flags")}},dismissButton={TextButton(onClick={info=""}){Text("Close")}})
 }
 
 

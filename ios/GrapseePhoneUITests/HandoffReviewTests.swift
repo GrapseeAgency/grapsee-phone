@@ -169,6 +169,8 @@ final class VisualReferenceTests: XCTestCase {
     func testCaptureNinePhoneToolPages() {
         app.buttons["Home"].tap()
         tapButton("Phone menu")
+        capture("Phone", "28-Phone-Menu")
+        XCTAssertFalse(app.buttons["Close"].exists)
         tapButton("Phone tools")
         let pages: [(String, String)] = [
             ("Incoming Call", "01-Incoming-Call"),

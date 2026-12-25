@@ -32,7 +32,12 @@ class PhoneVisualReferenceTest {
         File(dir,"$name.png").outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))}
     }
     private fun menu(label:String){
-        ui.onNodeWithContentDescription("Phone menu").performClick()
+        if(ui.onAllNodesWithTag("phone-menu-page").fetchSemanticsNodes().isEmpty()){
+            ui.onNodeWithContentDescription("Phone menu").performClick()
+            ui.onNodeWithTag("phone-menu-page").assertExists()
+            ui.onAllNodes(isDialog()).assertCountEquals(0)
+            capture("26-phone-menu")
+        }
         ui.onNodeWithText(label).performScrollTo().performClick()
     }
     @Test fun captureRealNativeEmptyPages(){
@@ -118,6 +123,8 @@ class PhoneVisualReferenceTest {
         capture("19-about-phone")
         ui.onNodeWithContentDescription("Back").performClick()
         ui.onNodeWithText("Phone Settings").assertExists()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phone-menu-page").assertExists()
         ui.onNodeWithContentDescription("Back").performClick()
         ui.onNodeWithContentDescription("Phone profile").performClick()
         ui.onNodeWithTag("phone-account-page").assertExists()

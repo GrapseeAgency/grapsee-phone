@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -39,17 +40,26 @@ import androidx.compose.ui.unit.dp
                 ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(color=p.ink)){title()}
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=12.dp)){
-            Surface(shape=RoundedCornerShape(14.dp),color=p.card,contentColor=p.ink,modifier=Modifier.fillMaxWidth().border(0.65.dp,p.border,RoundedCornerShape(14.dp))){
-                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                    ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color=p.muted)){text()}
+        HorizontalDivider(color=p.border,thickness=.7.dp)
+        Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.TopCenter){
+            Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=13.dp),
+                verticalArrangement=Arrangement.spacedBy(11.dp)){
+                val shape=RoundedCornerShape(12.dp)
+                Surface(shape=shape,color=p.card,contentColor=p.ink,
+                    modifier=Modifier.fillMaxWidth().shadow(1.dp,shape).border(.7.dp,p.border,shape)){
+                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                        ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color=p.ink)){text()}
+                    }
                 }
             }
         }
-        HorizontalDivider(color=p.border,thickness=0.65.dp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=8.dp),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
-            dismissButton?.invoke()
-            confirmButton()
+        HorizontalDivider(color=p.border,thickness=.65.dp)
+        Surface(color=p.card,modifier=Modifier.fillMaxWidth()){
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=8.dp),
+                horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
+                dismissButton?.invoke()
+                confirmButton()
+            }
         }
     }
 }

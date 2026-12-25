@@ -85,7 +85,7 @@ import kotlinx.coroutines.withContext
         while(true){delay(2000);reload()}
     }
     fun openAdd(){if(ready){draft="";panel="add"}else panel="help"}
-    val workflowPage=panel=="add"
+    val workflowPage=panel in setOf("add","help")
     val reviewingAdd=panel=="confirm"
     if(!workflowPage&&!reviewingAdd){
     if(settingsStyle)BlockedSettingsSurface(
@@ -284,7 +284,7 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(store){withContext(Dispatchers.IO){runCatching{store.read()}}.onSuccess{flags=it;loaded=true}.onFailure{notice="Local flags unavailable."}}
     val realFlags=history.orEmpty().filter{it.spam&&DialRules.normalize(it.number)==it.number}.map{it.number}.distinct()
     val numbers=(flags.keys.sortedByDescending{flags[it]}+realFlags).distinct()
-    val workflowPage=panel=="report"
+    val workflowPage=panel in setOf("report","info")
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
         SafetyHeader("Caller ID & Spam",onBack,"shield",{onOpenBlocked("")},{panel="info"})
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
