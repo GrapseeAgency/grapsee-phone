@@ -155,9 +155,9 @@ internal fun openPublicPhoneSettings(context:Context,wifi:Boolean=false):Boolean
 }
 @Composable internal fun NetworkHeader(title:String,back:()->Unit,info:()->Unit,actionIcon:String="info"){
     val p=phonePalette()
-    Row(Modifier.fillMaxWidth().heightIn(min=57.dp).padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.fillMaxWidth().heightIn(min=69.dp).padding(start=2.dp,end=2.dp,top=5.dp),verticalAlignment=Alignment.CenterVertically){
         IconButton(onClick=back,modifier=Modifier.size(48.dp).semantics{contentDescription="Back"}){PhoneGlyph("back",p.muted,Modifier.size(22.dp))}
-        Text(title,Modifier.weight(1f),fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
+        Text(title,Modifier.weight(1f),fontSize=17.5.sp,lineHeight=22.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
         IconButton(onClick=info,modifier=Modifier.size(44.dp).semantics{contentDescription="Information"}){NetworkGlyph(actionIcon,p.muted,Modifier.size(22.dp))}
         IconButton(onClick=info,modifier=Modifier.size(40.dp).semantics{contentDescription="More options"}){PhoneGlyph("overflow",p.muted,Modifier.size(20.dp))}
     }
@@ -182,15 +182,17 @@ internal fun openPublicPhoneSettings(context:Context,wifi:Boolean=false):Boolean
 }
 @Composable internal fun NetworkManaged(title:String,detail:String,icon:String?=null,value:String="Managed",toggle:Boolean=false,radio:Boolean=false,chevron:Boolean=false,accentValue:Boolean=false,action:()->Unit){
     val p=phonePalette()
-    Row(Modifier.fillMaxWidth().heightIn(min=49.dp).clickable(onClick=action).padding(horizontal=15.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
+    Row(Modifier.fillMaxWidth().heightIn(min=49.dp).clickable(onClick=action).padding(horizontal=15.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
         if(icon!=null)NetworkGlyph(icon,p.muted,Modifier.size(19.dp))
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
             Text(title,fontSize=12.5.sp,lineHeight=15.sp,color=p.ink,fontWeight=FontWeight.Medium)
             Text(detail,fontSize=10.5.sp,lineHeight=13.sp,color=p.muted)
         }
         if(toggle||radio) PhoneCapabilityStatus(value)
-        else if(value.isNotEmpty())Text(value,Modifier.widthIn(max=101.dp),fontSize=11.sp,lineHeight=13.sp,color=if(accentValue)p.accent else p.muted,textAlign=TextAlign.End)
-        NetworkGlyph("chevron",p.muted,Modifier.size(10.dp))
+        else {
+            if(value.isNotEmpty())Text(value,Modifier.widthIn(max=101.dp),fontSize=11.sp,lineHeight=13.sp,color=if(accentValue)p.accent else p.muted,textAlign=TextAlign.End)
+            NetworkGlyph("chevron",p.muted.copy(alpha=.65f),Modifier.size(13.dp))
+        }
     }
 }
 /** A read-only capability is not an off toggle or unselected radio. */

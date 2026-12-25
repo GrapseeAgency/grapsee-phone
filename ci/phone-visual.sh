@@ -64,9 +64,9 @@ for appearance in normal-light normal-dark-large; do
     "$adb" -s "$serial" shell cmd uimode night yes
     "$adb" -s "$serial" shell settings put system font_scale 1.6
   fi
-  timeout 150 "$adb" -s "$serial" shell am instrument -w -e class com.grapsee.phone.PhoneNormalVisualAcceptanceTest -e capturePrefix "$appearance" com.grapsee.phone.test/androidx.test.runner.AndroidJUnitRunner | tee "$out/$appearance-navigation.txt"
+  timeout 230 "$adb" -s "$serial" shell am instrument -w -e class com.grapsee.phone.PhoneNormalVisualAcceptanceTest -e capturePrefix "$appearance" com.grapsee.phone.test/androidx.test.runner.AndroidJUnitRunner | tee "$out/$appearance-navigation.txt"
   grep -q 'OK (1 test)' "$out/$appearance-navigation.txt"
-  for page in account menu settings my-card reply-editor; do
+  for page in home permissions contacts keypad favorites recents search account menu settings my-card reply-editor; do
     "$adb" -s "$serial" exec-out run-as com.grapsee.phone cat "cache/phone-visual/$appearance-$page.png" > "$out/$appearance-$page.png"
     [[ -s "$out/$appearance-$page.png" ]]
   done
@@ -75,11 +75,11 @@ python3 - "$out" <<'PY'
 import pathlib,struct,sys
 p=pathlib.Path(sys.argv[1])
 files=list(p.glob('*.png'))
-assert len(files)==36
+assert len(files)==50
 for f in files:
   b=f.read_bytes(); assert b[:8]==b'\x89PNG\r\n\x1a\n' and len(b)>10000
   w,h=struct.unpack('>II',b[16:24]);assert w>=360 and h>=640
   print(f.name,w,h)
 PY
-printf 'PASS: 26 native Android controlled empty/capability screenshots plus 10 normal launcher account/menu/settings/editor captures in light and dark large text; no live Telecom states or physical-device audit.\n' | tee "$out/status.txt"
+printf 'PASS: 26 native Android controlled empty/capability screenshots plus 24 normal launcher core/account/menu/settings/editor captures in light and dark large text; no live Telecom states or physical-device audit.\n' | tee "$out/status.txt"
 done_status=1

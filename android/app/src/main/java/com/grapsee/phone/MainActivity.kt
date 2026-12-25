@@ -1028,7 +1028,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                 onFavorites={showingFavorites=true},onHistory=::openHistory,onRecentCalls=::openRecents,
                 onSearch={openSearch(it)},onVoicemail={openTool("voicemail")},onCallingLines={openTool("lines")},
                 onBlocked={openTool("blocked",it)},onSafety={openTool("safety",it)},onSettings={openTool("settings")},returnToCall=returnToCall,
-                flaggedNumbers=flaggedNumbers,onAccount={openTool("account")},onMenu={openTool("menu")}
+                flaggedNumbers=flaggedNumbers,onAccount={openTool("account")},onMenu={openTool("menu")},onPermissions={openTool("permissions")}
             )
             tab==2 -> PhoneKeypad(
                 modifier=Modifier.fillMaxSize().padding(insets).imePadding(),number=number,
@@ -1062,7 +1062,7 @@ internal fun PhoneHome(store: Lines, favoriteStore:FavoriteStore?=null,contactSt
                 setup={
                     if(returnToCall!=null) TextButton(onClick=returnToCall){Text("Return to call")}
                     if(readiness!=null) PhoneSetupCard(readiness,roleStatus,requestRole,requestCalling,
-                        requestHistory,requestNotifications,requestFullScreen,forKeypad=true,requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp)
+                        requestHistory,requestNotifications,requestFullScreen,forKeypad=true,requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp,compactReview={openTool("permissions")})
                 }
             )
             else -> PhoneContacts(lines=lines,favorites=favorites,metadata=contactMeta,profile=localProfile,

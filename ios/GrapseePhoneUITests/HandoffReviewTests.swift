@@ -167,6 +167,32 @@ final class VisualReferenceTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Account & Settings"].exists)
     }
 
+    func testCaptureNormalCoreRoutesWithoutReadingOrWritingRecords() {
+        app.buttons["Home"].tap()
+        capture("Call history unavailable", "30-Home-Empty")
+        tapButton("Manage")
+        capture("Favorites & Speed Dial", "31-Favorites-Empty")
+        app.buttons["Back"].tap()
+        app.buttons["Contacts"].tap()
+        capture("Contacts", "32-Contacts-Empty")
+        app.buttons["Keypad"].tap()
+        XCTAssertTrue(app.textFields["Phone number"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Continue to phone"].isEnabled)
+        assertNoHandoff()
+        let keypad = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        keypad.name = "33-Keypad-Empty"
+        keypad.lifetime = .keepAlways
+        add(keypad)
+        app.buttons["Home"].tap()
+        tapButton("Recent Calls")
+        capture("Recent Calls", "34-Recents-Unavailable")
+        app.buttons["Back"].tap()
+        tapButton("Phone Search")
+        capture("Enter a name or number.", "35-Search-Empty")
+        app.buttons["Back"].tap()
+        assertNoHandoff()
+    }
+
     func testCaptureNinePhoneToolPages() {
         app.buttons["Home"].tap()
         tapButton("Phone menu")

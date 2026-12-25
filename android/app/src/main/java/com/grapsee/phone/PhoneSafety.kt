@@ -199,9 +199,9 @@ import kotlinx.coroutines.withContext
 ){
     val p=phonePalette()
     Column(modifier.fillMaxSize().background(p.page)){
-        Row(Modifier.fillMaxWidth().heightIn(min=57.dp).padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.fillMaxWidth().heightIn(min=69.dp).padding(start=2.dp,end=2.dp,top=5.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=onBack,modifier=Modifier.size(48.dp).semantics{contentDescription="Back"}){PhoneGlyph("back",p.muted,Modifier.size(22.dp))}
-            Text("Blocked Numbers",Modifier.weight(1f),fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
+            Text("Blocked Numbers",Modifier.weight(1f),fontSize=17.5.sp,lineHeight=22.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
             IconButton(onClick=onAdd,modifier=Modifier.size(44.dp).semantics{contentDescription="Add number"}){SafetyGlyph("circlePlus",p.muted,Modifier.size(22.dp))}
             IconButton(onClick=onMore,modifier=Modifier.size(40.dp).semantics{contentDescription="More options"}){PhoneGlyph("overflow",p.muted,Modifier.size(20.dp))}
         }

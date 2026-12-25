@@ -111,7 +111,7 @@ private data class PhoneNoteResult(val number:String,val title:String,val text:S
                     inner()
                 }})
             if(query.isNotEmpty())IconButton(onClick={query="";requester.requestFocus()},
-                modifier=Modifier.size(38.dp).semantics{contentDescription="Clear search"}) { Text("×",fontSize=23.sp,color=p.muted) }
+                modifier=Modifier.size(38.dp).semantics{contentDescription="Clear search"}) { PhoneGlyph("close",p.muted,Modifier.size(19.dp)) }
             PhoneListButton("mic","Voice search",{focusManager.clearFocus();sheet="voice"})
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=14.dp,vertical=5.dp).selectableGroup(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
@@ -170,7 +170,7 @@ private data class PhoneNoteResult(val number:String,val title:String,val text:S
                                     Text("Note for ${note.title}",color=p.ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
                                     Text(note.text,color=p.muted,fontSize=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                                 }
-                                Text("›",color=p.muted,fontSize=24.sp)
+                                PhoneGlyph("chevron",p.muted,Modifier.size(16.dp))
                             }
                         }
                     }
@@ -189,7 +189,7 @@ private data class PhoneNoteResult(val number:String,val title:String,val text:S
                                 Text("Search directory",color=p.ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
                                 Text("Network directory unavailable",color=p.muted,fontSize=12.sp)
                             }
-                            Text("›",color=p.muted,fontSize=24.sp)
+                            PhoneGlyph("chevron",p.muted,Modifier.size(16.dp))
                         }
                     }
                 }

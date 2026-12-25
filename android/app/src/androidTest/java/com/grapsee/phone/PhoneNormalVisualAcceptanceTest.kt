@@ -29,7 +29,35 @@ class PhoneNormalVisualAcceptanceTest {
         }
     }
 
-    @Test fun accountMenuSettingsAndEditorAreNormalLauncherPages(){
+    @Test fun coreAccountMenuSettingsAndEditorAreNormalLauncherPages(){
+        ui.waitUntil(10000){ui.onAllNodesWithText("No favorites yet").fetchSemanticsNodes().isNotEmpty()}
+        capture("home")
+        // Permission setup is a dedicated page. Never select any actual system permission.
+        ui.waitUntil(10000){ui.onAllNodesWithText("Review all access").fetchSemanticsNodes().isNotEmpty()}
+        ui.onNodeWithText("Review all access").performScrollTo().performClick()
+        ui.onNodeWithTag("phone-permissions-page").assertExists()
+        capture("permissions")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithTag("phoneTab_1").performClick()
+        ui.onNodeWithText("My Card").assertExists()
+        capture("contacts")
+        ui.onNodeWithTag("phoneTab_2").performClick()
+        ui.onNodeWithContentDescription("Phone number").assertExists()
+        capture("keypad")
+        ui.onNodeWithTag("phoneTab_0").performClick()
+        ui.onNodeWithTag("phone-home-favorites").performScrollTo().performClick()
+        ui.onNodeWithText("Favorites & Speed Dial").assertExists()
+        capture("favorites")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithContentDescription("Phone menu").performClick()
+        ui.onNodeWithTag("menu-recents").performScrollTo().performClick()
+        ui.onNodeWithText("Recent Calls").assertExists()
+        capture("recents")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithContentDescription("Search contacts and call log").performClick()
+        ui.onNodeWithText("Search Phone").assertExists()
+        capture("search")
+        ui.onNodeWithContentDescription("Back").performClick()
         ui.onNodeWithContentDescription("Phone profile").assertExists().performClick()
         ui.onNodeWithTag("phone-account-page").assertExists()
         ui.onAllNodes(isDialog()).assertCountEquals(0)

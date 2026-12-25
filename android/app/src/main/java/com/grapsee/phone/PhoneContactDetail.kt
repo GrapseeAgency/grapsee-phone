@@ -87,14 +87,16 @@ import java.time.format.FormatStyle
                     Text(line.name,fontSize=22.sp,fontWeight=FontWeight.Medium,color=p.ink)
                     if(meta.group.isNotBlank() || favorite) Text(listOf(meta.group,if(favorite)"Favorite Contact" else "").filter{it.isNotBlank()}.joinToString(" · "),fontSize=12.sp,color=p.muted,modifier=Modifier.clip(CircleShape).background(p.chip).padding(horizontal=9.dp,vertical=3.dp))
                     BoxWithConstraints(Modifier.fillMaxWidth()){
-                        val compact=maxWidth<340.dp || LocalDensity.current.fontScale>1.2f
+                        val compact=maxWidth<305.dp || LocalDensity.current.fontScale>1.15f
                         Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                                DetailPill("phone","Call",{onCall(line.number)},Modifier.weight(1f),true)
-                                DetailPill("message","Message",{onMessage(line.number)},Modifier.weight(1f))
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(if(compact)7.dp else 5.dp)){
+                                // Reference normal-width single row: Call 62, Message 86,
+                                // Video 70 and GrapMail 88dp, not four equal pills.
+                                DetailPill("phone","Call",{onCall(line.number)},Modifier.weight(if(compact)1f else .85f),true)
+                                DetailPill("message","Message",{onMessage(line.number)},Modifier.weight(if(compact)1f else 1.15f))
                                 if(!compact){
-                                    DetailPill("video","Video",{info("Video calling is not supported in this version.")},Modifier.weight(1f))
-                                    DetailPill("email","GrapMail",{if(meta.email.isNotBlank())onEmail(meta.email) else editFields()},Modifier.weight(1f))
+                                    DetailPill("video","Video",{info("Video calling is not supported in this version.")},Modifier.weight(.95f))
+                                    DetailPill("email","GrapMail",{if(meta.email.isNotBlank())onEmail(meta.email) else editFields()},Modifier.weight(1.2f))
                                 }
                             }
                             if(compact) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
@@ -131,7 +133,7 @@ import java.time.format.FormatStyle
             DetailSection("PREFERENCES & ROUTING")
             DetailCard {
                 DetailPreference("Preferred SIM Line",preferred?.label ?: if(meta.preferredLineKey.isBlank())"App routing rules" else "Unavailable", "down",{panel="line"})
-                DetailDivider();DetailPreference("Custom Ringtone","System-managed","back",{info("Per-contact ringtone changes are not available in this app.")})
+                DetailDivider();DetailPreference("Custom Ringtone","System-managed","chevron",{info("Per-contact ringtone changes are not available in this app.")})
                 DetailDivider();DetailPreference("Route Directly to Voicemail","Unavailable","block",{info("This app cannot modify system voicemail routing.")})
                 DetailDivider();DetailPreference("Block this Caller","Review system block","block",{onBlock(line.number)},true)
             }

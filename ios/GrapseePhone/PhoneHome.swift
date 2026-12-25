@@ -44,6 +44,7 @@ struct PhoneHome: View {
     @State private var advancedStatus = ""
     @State private var replyEditor = false
     @State private var replyIndex: Int?
+    @State private var replyReorderIndex: Int?
     @State private var replyDraft = ""
     @State private var replyCopied = false
     @State private var recordingFilter = "All"
@@ -226,56 +227,107 @@ struct PhoneHome: View {
                 localWarnings = [:]; mailboxNumber = ""; preferences = PhonePreferences()
                 notice = "Saved numbers or contact data could not be loaded. Stored data has not been changed. Reopen Phone after unlocking your device."
             } }
-        .alert("Calling line", isPresented: $lineInfo) {
-            Button("OK", role: .cancel) {}
-        } message: { Text("iOS selects the calling line when you open the system Phone app. SIM selection, carrier labels and voicemail access are not available here.") }
-        .confirmationDialog("Open Messages?", isPresented: Binding(get: { messageRecipient != nil }, set: { if !$0 { messageRecipient = nil } }), titleVisibility: .visible, presenting: messageRecipient) { recipient in
-            Button("Open Messages") {
-                messageRecipient = nil
-                if let n = DialRules.normalized(recipient), let messageURL = URL(string: "sms:" + n) {
-                    openURL(messageURL) { accepted in if !accepted { notice = "Messages is unavailable." } }
-                }
-            }
-            Button("Cancel", role: .cancel) { messageRecipient = nil }
-        } message: { _ in Text("The system composer opens. Nothing is sent automatically.") }
-        .accessibilityHidden(contactMenu || recentMenu || resetSettingsConfirm)
-        .overlay {
-            if contactMenu { contactOptions }
-            else if recentMenu { recentOptions }
-            else if resetSettingsConfirm { resetSettingsSheet }
-        }
-        .confirmationDialog("Open email composer?", isPresented: Binding(get: { emailRecipient != nil }, set: { if !$0 { emailRecipient = nil } }), titleVisibility: .visible, presenting: emailRecipient) { recipient in
-            Button("Open Mail") {
-                emailRecipient = nil
-                guard validEmail(recipient), let mailURL = URL(string: "mailto:" + recipient) else { return }
-                openURL(mailURL) { accepted in if !accepted { notice = "No compatible email composer is available." } }
-            }
-            Button("Cancel", role: .cancel) { emailRecipient = nil }
-        } message: { _ in Text("Nothing is sent automatically. This is not a GrapMail sync connection.") }
-        .confirmationDialog("Continue with "+chosen+"?",isPresented:$confirmDial,titleVisibility:.visible) {
-            Button("Open phone app") {
-                guard let n=DialRules.normalized(chosen), let url=URL(string:"tel:"+n) else { return }
-                openURL(url) { accepted in
-                    if !accepted { notice = "The phone handoff was declined or is unavailable." }
-                }
-            }
-            Button("Cancel",role:.cancel) {
-                reportDraftFeedback("Handoff canceled. No call was placed by Grapsee.")
-            }
-        } message: {
-            Text((preferences.callWarningsEnabled ? localWarnings[chosen] : nil).map { "Your local warning: " + $0 + ". This number is not blocked by the system. Grapsee Phone does not place calls; your device handles the next step." }
-                ?? "Grapsee Phone does not place calls. Your device handles the next step.")
-        }
-        .alert("Remove saved number?",isPresented:$confirmRemove) {
-            Button("Remove",role:.destructive) { persist(lines.filter { $0.number != chosen }) }
-            Button("Cancel",role:.cancel) {}
-        } message: { Text(chosen+" will be removed from this app only.") }
-        .alert("Grapsee Phone",isPresented:Binding(get:{!notice.isEmpty},set:{ if !$0 { notice="" } })) {
-            Button("OK") { notice="" }
-        } message: { Text(notice) }
+        .accessibilityHidden(hasContextSheet)
+        .overlay { contextualSheet }
         .sheet(item: $birthdayDraft) { draft in
             if #available(iOS 17.0, *) {
                 BirthdayCalendarEditor(title: draft.title, date: draft.date, dismiss: { birthdayDraft = nil })
+            }
+        }
+    }
+    /// App-owned review and confirmation sheets use the same theme as Home.
+    /// The actual iOS Phone, Messages, Mail and Calendar handoff remains OS-owned.
+    private var hasContextSheet: Bool {
+        contactMenu || recentMenu || resetSettingsConfirm || lineInfo || confirmDial || confirmRemove ||
+        messageRecipient != nil || emailRecipient != nil || replyReorderIndex != nil || !notice.isEmpty
+    }
+    private func cancelDialReview() {
+        confirmDial = false
+        reportDraftFeedback("Handoff canceled. No call was placed by Grapsee.")
+    }
+    private func acceptDialReview() {
+        guard confirmDial else { return }
+        confirmDial = false
+        guard let n = DialRules.normalized(chosen), let url = URL(string:"tel:"+n) else { return }
+        openURL(url) { accepted in
+            if !accepted { notice = "The phone handoff was declined or is unavailable." }
+        }
+    }
+    private var dialReviewMessage: String {
+        (preferences.callWarningsEnabled ? localWarnings[chosen] : nil).map {
+            "Your local warning: " + $0 + ". This number is not blocked by the system. Grapsee Phone does not place calls; your device handles the next step."
+        } ?? "Grapsee Phone does not place calls. Your device handles the next step."
+    }
+    @ViewBuilder private var contextualSheet: some View {
+        if !notice.isEmpty { noticeSheet }
+        else if confirmDial { dialReviewSheet }
+        else if let recipient = messageRecipient { messageReviewSheet(recipient) }
+        else if let recipient = emailRecipient { emailReviewSheet(recipient) }
+        else if confirmRemove { removeReviewSheet }
+        else if lineInfo { callingLineSheet }
+        else if let index = replyReorderIndex { reorderReplySheet(index) }
+        else if contactMenu { contactOptions }
+        else if recentMenu { recentOptions }
+        else if resetSettingsConfirm { resetSettingsSheet }
+    }
+    private var noticeSheet: some View {
+        tactileSheet(title: "Grapsee Phone", subtitle: "Local app status", close: { notice = "" }, dismissLabel: "OK") {
+            Text(notice).font(.body).foregroundStyle(palette.muted)
+        }
+    }
+    private var dialReviewSheet: some View {
+        tactileSheet(title: "Continue with " + chosen + "?", subtitle: "Review the exact number", close: cancelDialReview,
+                     primaryLabel: "Open phone app", primaryEnabled: DialRules.normalized(chosen) != nil, primary: acceptDialReview) {
+            Text(dialReviewMessage).font(.subheadline).foregroundStyle(palette.muted)
+        }
+    }
+    private func messageReviewSheet(_ recipient: String) -> some View {
+        tactileSheet(title: "Open Messages?", subtitle: recipient, close: { messageRecipient = nil },
+                     primaryLabel: "Open Messages", primaryEnabled: DialRules.normalized(recipient) != nil, primary: {
+            messageRecipient = nil
+            if let n = DialRules.normalized(recipient), let messageURL = URL(string: "sms:" + n) {
+                openURL(messageURL) { accepted in if !accepted { notice = "Messages is unavailable." } }
+            }
+        }) {
+            Text("The system composer opens. Nothing is sent automatically.").font(.subheadline).foregroundStyle(palette.muted)
+        }
+    }
+    private func emailReviewSheet(_ recipient: String) -> some View {
+        tactileSheet(title: "Open email composer?", subtitle: recipient, close: { emailRecipient = nil },
+                     primaryLabel: "Open Mail", primaryEnabled: validEmail(recipient), primary: {
+            emailRecipient = nil
+            guard validEmail(recipient), let mailURL = URL(string: "mailto:" + recipient) else { return }
+            openURL(mailURL) { accepted in if !accepted { notice = "No compatible email composer is available." } }
+        }) {
+            Text("Nothing is sent automatically. This is not a GrapMail sync connection.").font(.subheadline).foregroundStyle(palette.muted)
+        }
+    }
+    private var removeReviewSheet: some View {
+        tactileSheet(title: "Remove saved number?", subtitle: "Local saved contact", close: { confirmRemove = false },
+                     primaryLabel: "Remove", primaryEnabled: canSave, primaryDanger: true, primary: {
+            confirmRemove = false
+            persist(lines.filter { $0.number != chosen })
+        }) {
+            Text(chosen + " will be removed from this app only.").font(.subheadline).foregroundStyle(palette.muted)
+        }
+    }
+    private var callingLineSheet: some View {
+        tactileSheet(title: "Calling line", subtitle: "System-managed calling", close: { lineInfo = false }, dismissLabel: "OK") {
+            Text("iOS selects the calling line when you open the system Phone app. SIM selection, carrier labels and voicemail access are not available here.").font(.subheadline).foregroundStyle(palette.muted)
+        }
+    }
+    private func reorderReplySheet(_ index: Int) -> some View {
+        tactileSheet(title: "Reorder response", subtitle: "Change its position in the local list.", close: { replyReorderIndex = nil }) {
+            if preferences.replies.indices.contains(index) {
+                Text(preferences.replies[index]).font(.subheadline).foregroundStyle(palette.ink)
+                sheetOption("Move response earlier", detail: "Move up one position", icon: "chevron.up") {
+                    replyReorderIndex = nil
+                    moveReply(index, -1)
+                }.disabled(index == 0 || !canSave)
+                sheetOption("Move response later", detail: "Move down one position", icon: "chevron.down") {
+                    replyReorderIndex = nil
+                    moveReply(index, 1)
+                }.disabled(index == preferences.replies.count - 1 || !canSave)
             }
         }
     }
@@ -1015,7 +1067,7 @@ struct PhoneHome: View {
     private func editorField(_ title: String, value: Binding<String>, keyboard: UIKeyboardType = .default) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.system(size: toolCaptionSize, weight: .medium)).foregroundStyle(palette.muted)
-            TextField("", text: value, prompt: Text(keyboard == .phonePad ? "Enter number" : keyboard == .emailAddress ? "Enter email" : title == "Name" ? "Enter your name" : "Enter value").foregroundStyle(palette.muted.opacity(0.75)))
+            TextField("", text: value, prompt: Text(keyboard == .phonePad ? "Enter number" : keyboard == .emailAddress ? "Enter email" : title == "Name" ? "Enter your name" : "Enter value").foregroundColor(palette.muted.opacity(0.75)))
                 .font(.system(size: toolBodySize + 1)).foregroundStyle(palette.ink)
                 .keyboardType(keyboard).textInputAutocapitalization(keyboard == .default ? .sentences : .never)
                 .accessibilityLabel(title)
@@ -1190,7 +1242,7 @@ struct PhoneHome: View {
                         .font(.system(size: 19, weight: .semibold)).frame(width: 32, height: 44)
                 }.buttonStyle(.plain).foregroundStyle(palette.muted).accessibilityLabel("More information")
             }
-        }.frame(minHeight: 52)
+        }.frame(minHeight: 46)
     }
     private var toolBackground: Color {
         (palette.dark || palette.accountPaper) ? palette.background : (inSettingsTools ? Color(red: 248/255.0, green: 247/255.0, blue: 243/255.0) : Color(red: 247/255.0, green: 246/255.0, blue: 241/255.0))
@@ -1655,7 +1707,7 @@ struct PhoneHome: View {
                 case .sip: sipPage
                 case .about: aboutPhonePage
                     }
-                }.padding(.horizontal, 15).padding(.vertical, 8)
+                }.padding(.horizontal, 15).padding(.vertical, inSettingsTools ? 5 : 8)
                     .frame(maxWidth: inSettingsTools ? 540 : .infinity)
                     .frame(maxWidth: .infinity)
             }.id(tool)
@@ -1681,13 +1733,12 @@ struct PhoneHome: View {
     }
     private func settingsCaption(_ title: String) -> some View {
         Text(title).font(.system(size: toolCaptionSize + 0.5, weight: .medium)).foregroundStyle(palette.muted)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 14).padding(.top, 5)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 14).padding(.top, 2)
     }
     private func settingsUnavailableRow(_ title: String, description: String, icon: String? = nil, status: String = "System") -> some View {
         HStack(alignment: .center, spacing: 10) {
             if let icon = icon {
-                Image(systemName: icon).font(.system(size: 19, weight: .regular)).foregroundStyle(settingsIconColor)
-                    .frame(width: 23)
+                PhoneSettingsSymbol(name: icon, color: settingsIconColor).frame(width: 22, height: 21)
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: toolBodySize + 0.5, weight: .medium)).foregroundStyle(palette.ink)
@@ -1695,7 +1746,7 @@ struct PhoneHome: View {
             }.frame(maxWidth: .infinity, alignment: .leading)
             Text(status).font(.system(size: toolCaptionSize, weight: .regular)).foregroundStyle(palette.muted)
                 .padding(.vertical, 4).padding(.leading, 3)
-        }.padding(.horizontal, 14).padding(.vertical, 9).frame(minHeight: 49)
+        }.padding(.horizontal, 14).padding(.vertical, 5).frame(minHeight: 44)
             .accessibilityElement(children: .combine)
     }
     private func settingsFooter(_ message: String) -> some View {
@@ -1736,20 +1787,19 @@ struct PhoneHome: View {
                 .toggleStyle(SwitchToggleStyle(tint: palette.buttonBlue))
                 .scaleEffect(0.85).frame(width: 51, height: 44)
                 .accessibilityLabel(title).disabled(!canSave)
-        }.padding(.horizontal, 14).padding(.vertical, 5).frame(minHeight: 49)
+        }.padding(.horizontal, 14).frame(minHeight: 44)
     }
     private func settingsRow(_ title: String, _ detail: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 19, weight: .regular)).foregroundStyle(settingsIconColor)
-                    .frame(width: 21)
+                PhoneSettingsSymbol(name: icon, color: settingsIconColor).frame(width: 21, height: 21)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: toolBodySize + 0.5, weight: .medium)).foregroundStyle(palette.ink)
                     Text(detail).font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
                 }
                 Spacer(minLength: 3)
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium)).foregroundStyle(palette.muted.opacity(0.65))
-            }.padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 44)
+            }.padding(.horizontal, 14).padding(.vertical, 3).frame(minHeight: 44)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
@@ -1934,13 +1984,13 @@ struct PhoneHome: View {
             toolCard {
                 VStack(spacing: 0) {
                     HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: "message.badge.waveform").font(.system(size: 22)).foregroundStyle(palette.muted)
+                        PhoneSettingsSymbol(name: "quick", color: settingsIconColor).frame(width: 25, height: 24)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Quick reply templates").font(.system(size: toolBodySize + 1, weight: .semibold)).foregroundStyle(palette.ink)
-                            Text("Tap a template to copy a reply for manual use. iPhone handles incoming calls; nothing is sent automatically.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
+                            Text("Copy a template for manual use. iPhone handles incoming calls; nothing is sent automatically.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.muted)
                         }
                         Spacer(minLength: 0)
-                    }.padding(14)
+                    }.padding(.horizontal, 14).padding(.vertical, 10)
                     rowDivider()
                     localToggle("Enable Quick Replies", detail: "Allow copying your local templates.", key: \.quickRepliesEnabled)
                 }
@@ -1951,12 +2001,10 @@ struct PhoneHome: View {
                     if preferences.replies.isEmpty { Text("No templates yet").font(.system(size: toolBodySize)).foregroundStyle(palette.muted).padding(14) }
                     ForEach(preferences.replies.indices, id: \.self) { index in
                         HStack(spacing: 6) {
-                            VStack(spacing: 2) {
-                                Button { moveReply(index, -1) } label: { Image(systemName: "chevron.up").font(.caption.weight(.medium)).frame(width: 29, height: 22) }
-                                    .disabled(index == 0 || !canSave).accessibilityLabel("Move response earlier")
-                                Button { moveReply(index, 1) } label: { Image(systemName: "chevron.down").font(.caption.weight(.medium)).frame(width: 29, height: 22) }
-                                    .disabled(index == preferences.replies.count - 1 || !canSave).accessibilityLabel("Move response later")
-                            }.foregroundStyle(palette.muted)
+                            Button { replyReorderIndex = index } label: {
+                                PhoneSettingsSymbol(name: "reorder", color: palette.muted)
+                                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                            }.disabled(!canSave).accessibilityLabel("Reorder response")
                             Button { copyReply(index) } label: {
                                 Text(preferences.replies[index]).font(.system(size: toolBodySize + 0.5)).foregroundStyle(palette.ink)
                                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
@@ -1964,16 +2012,16 @@ struct PhoneHome: View {
                                 .accessibilityLabel("Copy response: " + preferences.replies[index])
                                 .accessibilityAction(named: Text("Move earlier")) { moveReply(index, -1) }
                                 .accessibilityAction(named: Text("Move later")) { moveReply(index, 1) }
-                            Button { beginReplyEdit(index) } label: { Image(systemName: "pencil").font(.system(size: 17)).frame(width: 38, height: 44) }
+                            Button { beginReplyEdit(index) } label: { PhoneSettingsSymbol(name: "pencil", color: settingsIconColor).frame(width: 44, height: 44) }
                                 .disabled(!canSave).accessibilityLabel("Edit response")
-                        }.buttonStyle(.plain).foregroundStyle(settingsIconColor).padding(.horizontal, 10).padding(.vertical, 1)
+                        }.buttonStyle(.plain).foregroundStyle(settingsIconColor).padding(.horizontal, 8)
                         rowDivider()
                     }
                     if replyCopied { Text("Copied locally. Paste it in the app you choose.").font(.system(size: toolCaptionSize)).foregroundStyle(palette.blue).padding(9) }
                     Button { beginReplyEdit(nil) } label: {
                         Label("Add Custom Response", systemImage: "plus").font(.system(size: toolBodySize, weight: .medium)).foregroundStyle(palette.blue)
                             .frame(maxWidth: .infinity, minHeight: 44).overlay { Capsule().strokeBorder(toolBorder, lineWidth: 0.65) }
-                    }.buttonStyle(.plain).disabled(!canSave || preferences.replies.count >= PhonePreferences.maximumReplies).padding(12)
+                    }.buttonStyle(.plain).disabled(!canSave || preferences.replies.count >= PhonePreferences.maximumReplies).padding(.horizontal, 14).padding(.vertical, 8)
                 }
             }
             settingsCaption("SMART RESPONSES & AUTOMATION")
@@ -2640,7 +2688,7 @@ struct PhoneHome: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 11) {
                     toolCard {
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 7) {
                             HStack(alignment: .top, spacing: 10) {
                                 AccountPlaneGlyph()
                                     .stroke(palette.blue, style: StrokeStyle(lineWidth: 1.45, lineCap: .round, lineJoin: .round))
@@ -2650,7 +2698,7 @@ struct PhoneHome: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("GrapMail account").font(.system(size: toolBodySize + 1, weight: .semibold)).foregroundStyle(palette.ink)
                                     Text("Guest · Local Phone").font(.system(size: toolCaptionSize, weight: .medium)).foregroundStyle(palette.muted)
-                                    Text(myCard.name.isEmpty ? "Phone is not linked. Saved numbers and calling preferences stay on this device." : myCard.name + " · Local My Card. No account connected.")
+                                    Text(myCard.name.isEmpty ? "No account connected. Saved numbers stay local." : myCard.name + " · Local My Card. No account connected.")
                                         .font(.caption).foregroundStyle(palette.muted)
                                 }
                                 Spacer(minLength: 0)
@@ -2667,7 +2715,7 @@ struct PhoneHome: View {
                                 Text("Account connection unavailable").font(.caption.weight(.medium)).foregroundStyle(palette.muted)
                                     .frame(maxWidth: .infinity, minHeight: 40)
                             }.buttonStyle(.plain)
-                        }.padding(11)
+                        }.padding(10)
                     }
                     accountCaption("PHONE SETTINGS")
                     toolCard {
@@ -2712,7 +2760,9 @@ struct PhoneHome: View {
     }
 
     private func tactileSheet<Content: View>(
-        title: String, subtitle: String, close: @escaping () -> Void, primary: (() -> Void)? = nil,
+        title: String, subtitle: String, close: @escaping () -> Void,
+        dismissLabel: String = "Cancel", primaryLabel: String = "Save", primaryEnabled: Bool? = nil,
+        primaryDanger: Bool = false, primary: (() -> Void)? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         GeometryReader { proxy in
@@ -2736,18 +2786,8 @@ struct PhoneHome: View {
                         ScrollView { VStack(alignment: .leading, spacing: 8) { content() } }
                     }
                     Rectangle().fill(palette.border).frame(height: 0.65)
-                    HStack {
-                        Button("Cancel", action: close).font(.body.weight(.medium))
-                            .frame(minHeight: 44).foregroundStyle(palette.muted)
-                        Spacer()
-                        if let primary = primary {
-                            Button(action: primary) {
-                                Text("Save").font(.body.weight(.semibold)).foregroundStyle(.white)
-                                    .padding(.horizontal, 22).frame(minHeight: 44)
-                                    .background(palette.buttonBlue, in: RoundedRectangle(cornerRadius: 12))
-                            }.disabled(!canSave)
-                        }
-                    }.buttonStyle(.plain)
+                    sheetFooter(close: close, dismissLabel: dismissLabel, primary: primary,
+                                primaryLabel: primaryLabel, primaryEnabled: primaryEnabled ?? canSave, primaryDanger: primaryDanger)
                 }
                 .padding(20)
                 .frame(maxWidth: 440)
@@ -2759,6 +2799,28 @@ struct PhoneHome: View {
             }
         }
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("phoneContextSheet")
+    }
+    private func sheetFooter(close: @escaping () -> Void, dismissLabel: String, primary: (() -> Void)?,
+                             primaryLabel: String, primaryEnabled: Bool, primaryDanger: Bool) -> some View {
+        let dismiss = Button(dismissLabel, action: close).font(.body.weight(.medium))
+            .frame(minHeight: 44).foregroundStyle(palette.muted)
+        return Group {
+            if let primary = primary {
+                let action = Button(action: primary) {
+                    Text(primaryLabel).font(.body.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 15).padding(.vertical, 4).frame(minHeight: 44)
+                        .background(primaryDanger ? palette.danger : palette.buttonBlue, in: RoundedRectangle(cornerRadius: 12))
+                }.disabled(!primaryEnabled)
+                if typeSize.isAccessibilitySize {
+                    VStack(spacing: 4) { action; dismiss }
+                } else {
+                    HStack { dismiss; Spacer(minLength: 8); action }
+                }
+            } else {
+                dismiss.frame(maxWidth: .infinity)
+            }
+        }.buttonStyle(.plain)
     }
     private func sheetOption(_ title: String, detail: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -2855,7 +2917,91 @@ private struct HomePalette {
     var muted: Color { color(0x605C52, 0xB9C2D0) }
     var blue: Color { color(accountPaper ? 0x2760ED : 0x2860D9, 0x77A7FF) }
     var buttonBlue: Color { color(accountPaper ? 0x2760ED : 0x2860D9, 0x285ABB) }
+    var danger: Color { color(0xAC4141, 0xA33545) }
     var shadow: Color { .black.opacity(dark ? 0.25 : 0.055) }
+}
+
+/// Authored settings outline symbols matching the reference's fine-line family.
+private struct PhoneSettingsSymbol: View {
+    let name: String
+    let color: Color
+    private var authored: Bool {
+        ["gearshape", "simcard", "phone.arrow.up.right", "recordingtape", "wifi", "shield", "nosign", "mic", "bell", "figure.stand", "message", "info.circle", "reorder", "quick", "pencil"].contains(name)
+    }
+    var body: some View {
+        Group {
+            if authored {
+                PhoneSettingsOutline(name: name).stroke(color, style: StrokeStyle(lineWidth: 1.55, lineCap: .round, lineJoin: .round)).frame(width: 19, height: 19)
+            } else {
+                Image(systemName: name).font(.system(size: 17, weight: .regular)).foregroundStyle(color)
+            }
+        }.accessibilityHidden(true)
+    }
+}
+private struct PhoneSettingsOutline: Shape {
+    let name: String
+    func path(in rect: CGRect) -> Path {
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x*rect.width/24, y: rect.minY + y*rect.height/24)
+        }
+        var p = Path()
+        func line(_ x: CGFloat, _ y: CGFloat, _ xx: CGFloat, _ yy: CGFloat) {
+            p.move(to: pt(x,y)); p.addLine(to: pt(xx,yy))
+        }
+        func ellipse(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) {
+            p.addEllipse(in: CGRect(x: pt(x,y).x, y: pt(x,y).y, width: w*rect.width/24, height: h*rect.height/24))
+        }
+        switch name {
+        case "gearshape":
+            for i in 0..<32 {
+                let theta = Double(i) * .pi/16
+                let r = CGFloat([0,3].contains(i%4) ? 8 : 10)
+                let q = pt(12 + r*CGFloat(cos(theta)), 12 + r*CGFloat(sin(theta)))
+                if i == 0 { p.move(to:q) } else { p.addLine(to:q) }
+            }
+            p.closeSubpath(); ellipse(8.5,8.5,7,7)
+        case "simcard":
+            p.move(to:pt(6,2)); p.addLine(to:pt(15,2)); p.addLine(to:pt(20,7)); p.addLine(to:pt(20,22)); p.addLine(to:pt(6,22)); p.closeSubpath()
+            for x in [CGFloat(10),14,17] { line(x,11,x,18) }; line(9,14,18,14)
+        case "phone.arrow.up.right":
+            p.move(to:pt(3,5)); p.addLine(to:pt(7,3)); p.addLine(to:pt(10,8)); p.addLine(to:pt(7,11)); p.addQuadCurve(to:pt(13,17),control:pt(9,15))
+            p.addLine(to:pt(16,14)); p.addLine(to:pt(21,17)); p.addLine(to:pt(19,21)); p.addQuadCurve(to:pt(3,5),control:pt(8,23))
+            line(13,8,21,1); line(16,1,21,1); line(21,1,21,6)
+        case "recordingtape":
+            ellipse(2,7,10,10); ellipse(12,7,10,10); line(7,17,17,17)
+        case "wifi":
+            for (x,y,w) in [(CGFloat(2),CGFloat(8),CGFloat(20)),(6,12,12),(10,16,4)] {
+                p.move(to:pt(x,y)); p.addQuadCurve(to:pt(x+w,y),control:pt(12,y-7))
+            }; ellipse(11.5,19,1,1)
+        case "shield":
+            p.move(to:pt(4,5)); p.addLine(to:pt(12,2)); p.addLine(to:pt(20,5)); p.addLine(to:pt(20,12))
+            p.addQuadCurve(to:pt(12,22),control:pt(19,19)); p.addQuadCurve(to:pt(4,12),control:pt(5,19)); p.closeSubpath()
+        case "nosign":
+            ellipse(3,3,18,18); line(6,6,18,18)
+        case "mic":
+            p.move(to:pt(9,6)); p.addQuadCurve(to:pt(15,6),control:pt(12,-1)); p.addLine(to:pt(15,12))
+            p.addQuadCurve(to:pt(9,12),control:pt(12,18)); p.closeSubpath()
+            p.move(to:pt(5,10)); p.addQuadCurve(to:pt(19,10),control:pt(12,28))
+            line(12,19,12,22); line(8,22,16,22)
+        case "bell":
+            p.move(to:pt(4,17)); p.addQuadCurve(to:pt(7,9),control:pt(7,15)); p.addQuadCurve(to:pt(17,9),control:pt(12,-2)); p.addQuadCurve(to:pt(20,17),control:pt(17,15)); p.closeSubpath()
+            p.move(to:pt(9,20)); p.addQuadCurve(to:pt(15,20),control:pt(12,24))
+        case "figure.stand":
+            ellipse(10,2,4,4); line(4,9,20,9); line(12,7,12,15); line(12,15,8,22); line(12,15,16,22)
+        case "message", "quick":
+            p.move(to:pt(4,4)); p.addLine(to:pt(20,4)); p.addQuadCurve(to:pt(22,6),control:pt(22,4)); p.addLine(to:pt(22,16)); p.addQuadCurve(to:pt(20,18),control:pt(22,18))
+            p.addLine(to:pt(10,18)); p.addLine(to:pt(5,22)); p.addLine(to:pt(5,18)); p.addLine(to:pt(2,18)); p.addLine(to:pt(2,6)); p.addQuadCurve(to:pt(4,4),control:pt(2,4)); p.closeSubpath()
+            if name == "quick" { line(13,6,9,12); line(9,12,14,12); line(14,12,11,16) }
+        case "info.circle":
+            ellipse(3,3,18,18); ellipse(11.4,7,1.2,1.2); line(12,11,12,17); line(10,17,14,17)
+        case "reorder":
+            line(8,8,12,4); line(12,4,16,8); line(8,16,12,20); line(12,20,16,16)
+        case "pencil":
+            p.move(to:pt(4,20)); p.addLine(to:pt(6,14)); p.addLine(to:pt(17,3)); p.addLine(to:pt(21,7)); p.addLine(to:pt(10,18)); p.closeSubpath(); line(15,5,19,9)
+        default: break
+        }
+        return p
+    }
 }
 
 /// Calendar's authored paper-plane contour, shared across Phone platforms.

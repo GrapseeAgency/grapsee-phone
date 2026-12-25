@@ -82,7 +82,7 @@ import androidx.compose.ui.unit.sp
                     Text(if(search.isBlank()) "Add a saved contact to keep quick access here." else "Try a different name or number.",color=p.muted,fontSize=12.sp)
                 }
             } else BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val compact=maxWidth<340.dp || LocalDensity.current.fontScale>1.2f || reorder
+                val compact=maxWidth<326.dp || LocalDensity.current.fontScale>1.15f || reorder
                 val columns=if(compact) 1 else 2
                 Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     matches.chunked(columns).forEach { row ->
@@ -106,8 +106,8 @@ import androidx.compose.ui.unit.sp
                                         }
                                         TextButton(onClick={selected=line.number;panel="remove"}){Text("Remove favorite",color=p.danger)}
                                     } else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                                        FavPill("phone","Call",{onCall(line.number)},Modifier.weight(1f))
-                                        FavPill("message","Message",{onMessage(line.number)},Modifier.weight(1f))
+                                        FavPill("phone","Call",{onCall(line.number)},Modifier.weight(.88f))
+                                        FavPill("message","Message",{onMessage(line.number)},Modifier.weight(1.12f))
                                     }
                                 }
                             }

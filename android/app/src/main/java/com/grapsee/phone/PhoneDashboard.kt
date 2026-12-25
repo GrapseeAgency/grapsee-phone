@@ -65,8 +65,8 @@ private val LocalPhonePaletteOverride=staticCompositionLocalOf<PhonePalette?>{nu
  * from the active surface. */
 internal fun measuredSettingsPalette(base:PhonePalette,route:String,dark:Boolean):PhonePalette =
     if(dark)base else base.copy(
-        page=when(route){"settings","sim-network","advanced","blocked-settings"->Color(0xFFF8F7F3);"recordings"->Color(0xFFF7F6F2);else->Color(0xFFFAF8F4)},
-        card=if(route=="settings"||route=="recordings")Color(0xFFFDFBF7) else Color(0xFFFEFDF9),
+        page=when(route){"settings","sim-network","advanced","blocked-settings","spam-settings"->Color(0xFFF8F7F3);"recordings"->Color(0xFFF7F6F2);else->Color(0xFFFAF8F4)},
+        card=if(route in setOf("settings","recordings","quick"))Color(0xFFFDFBF7) else Color(0xFFFEFDF9),
         chip=Color(0xFFF1EEE7),border=Color(0xFFDDD7CA),ink=Color(0xFF161B27),
         muted=Color(0xFF62594E),accent=Color(0xFF265DDA)
     )
@@ -231,8 +231,8 @@ data class DisplayCall(
         content=content)
 }
 
-@Composable private fun CircleBadge(initials:String, tone:Color, bg:Color, sizeDp:Int=34, icon:String?=null) {
-    Box(Modifier.size(sizeDp.dp).clip(CircleShape).background(bg),contentAlignment=Alignment.Center) {
+@Composable private fun CircleBadge(initials:String, tone:Color, bg:Color, sizeDp:Int=34, icon:String?=null,outlined:Boolean=false) {
+    Box(Modifier.size(sizeDp.dp).clip(CircleShape).background(bg).then(if(outlined)Modifier.border(.65.dp,phonePalette().border,CircleShape)else Modifier),contentAlignment=Alignment.Center) {
         if(icon!=null) PhoneGlyph(icon,tone,Modifier.size((sizeDp*0.48f).dp))
         else Text(initials,color=tone,fontSize=(if(initials.length>2) 11 else (sizeDp*0.40f).toInt()).sp,lineHeight=16.sp,letterSpacing=0.sp,maxLines=1)
     }
@@ -249,7 +249,8 @@ data class DisplayCall(
     requestCalling:(()->Unit)?=null, requestHistory:(()->Unit)?=null,
     requestNotifications:(()->Unit)?=null, requestFullScreen:(()->Unit)?=null,
     nativeCalls:List<DisplayCall>?=null, historyLoading:Boolean=false,roleStatus:String="",
-    flaggedNumbers:Set<String>?=null,onAccount:()->Unit=onContacts,onMenu:()->Unit=onAccount
+    flaggedNumbers:Set<String>?=null,onAccount:()->Unit=onContacts,onMenu:()->Unit=onAccount,
+    onPermissions: (()->Unit)?=null
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableIntStateOf(0) }
@@ -306,7 +307,7 @@ data class DisplayCall(
                         Row(Modifier.weight(1f).heightIn(min=26.dp),
                             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                             Text("Favorites",fontSize=12.5.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium,color=p.ink,
-                                modifier=Modifier.clickable(role=Role.Button,onClick=onFavorites))
+                                modifier=Modifier.testTag("phone-home-favorites").clickable(role=Role.Button,onClick=onFavorites))
                             Box(Modifier.size(28.dp).clickable(role=Role.Button){expanded=!expanded}
                                 .semantics{contentDescription=if(expanded) "Collapse favorites" else "Expand favorites"},contentAlignment=Alignment.Center) {
                                 PhoneGlyph("down",p.muted,Modifier.size(12.dp))
@@ -336,7 +337,7 @@ data class DisplayCall(
                     TextButton(onClick=returnToCall,contentPadding=PaddingValues(0.dp)){PhoneGlyph("phone",p.accent,Modifier.size(17.dp));Spacer(Modifier.width(7.dp));Text("Return to call")}
                 }
                 if(readiness!=null) PhoneSetupCard(readiness,roleStatus, requestDefault,requestCalling,
-                    requestHistory,requestNotifications,requestFullScreen,Modifier.padding(top=9.dp),requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp)
+                    requestHistory,requestNotifications,requestFullScreen,Modifier.padding(top=9.dp),requestRoleInfo=requestRoleInfo,requestRoleHelp=requestRoleHelp,compactReview=onPermissions)
                 if(warning.isNotEmpty()) Text(warning,color=p.danger,fontSize=12.sp,modifier=Modifier.padding(vertical=8.dp))
                 if(selected==2 && saved.isNotEmpty()) {
                     Text("Saved contacts",color=p.ink,fontWeight=FontWeight.Medium,fontSize=13.sp,modifier=Modifier.padding(top=17.dp,bottom=8.dp,start=14.dp))
@@ -430,9 +431,55 @@ data class DisplayCall(
 @Composable internal fun PhoneSetupCard(
     readiness:DialerReadiness,roleStatus:String,requestDefault:(()->Unit)?,requestCalling:(()->Unit)?,
     requestHistory:(()->Unit)?,requestNotifications:(()->Unit)?,requestFullScreen:(()->Unit)?,
-    modifier:Modifier=Modifier,forKeypad:Boolean=false,requestRoleInfo:(()->Unit)?=null,requestRoleHelp:(()->Unit)?=null
+    modifier:Modifier=Modifier,forKeypad:Boolean=false,requestRoleInfo:(()->Unit)?=null,requestRoleHelp:(()->Unit)?=null,
+    compactReview:(()->Unit)?=null
 ) {
     val p=phonePalette()
+    // Keep a small, persistent access status in the normal dashboard and keypad.
+    // The dedicated permissions page retains every individual system consent action.
+    val reviewAll=compactReview
+    if(reviewAll!=null){
+        val status: Triple<String,String,Pair<String,()->Unit>?>? = when {
+            !readiness.isDefault -> Triple(
+                if(roleStatus.isBlank())"Choose Grapsee as your phone app" else "Default phone access",
+                if(roleStatus.isBlank())"Enable supported calling using Android’s role picker." else roleStatus,
+                requestDefault?.let { (if(roleStatus.isBlank())"Set as default phone" else "Try again") to it })
+            !readiness.canCall -> Triple("Calling access needed","Grapsee is your default phone. Enable calling when you’re ready.",requestCalling?.let{"Enable calling" to it})
+            forKeypad -> null
+            !readiness.canReadHistory -> Triple("Call history is off","Your device history is shown only after you enable access.",requestHistory?.let{"Enable call history" to it})
+            !readiness.canNotify -> Triple("Call notifications are off","Enable supported incoming and ongoing call notices.",requestNotifications?.let{"Enable notifications" to it})
+            !readiness.fullScreen -> Triple("Incoming call display","Android decides when full-screen incoming calls can open.",requestFullScreen?.let{"Review incoming calls" to it})
+            else -> null
+        }
+        if(status!=null)CardFrame(modifier.fillMaxWidth(),vertical=8){
+            Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                Box(Modifier.size(31.dp).clip(RoundedCornerShape(8.dp)).background(p.badge),contentAlignment=Alignment.Center){
+                    PhoneGlyph("phone",p.badgeInk,Modifier.size(17.dp))
+                }
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                    Text(status.first,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
+                    Text(status.second,fontSize=11.5.sp,lineHeight=15.sp,color=p.muted)
+                }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top=4.dp)){
+                val stacked=maxWidth<285.dp||androidx.compose.ui.platform.LocalDensity.current.fontScale>1.2f
+                @Composable fun primary(){
+                    status.third?.let{(label,action)->
+                        TextButton(onClick=action,contentPadding=PaddingValues(horizontal=5.dp)){Text(label,fontSize=12.sp)}
+                    }
+                }
+                @Composable fun allPermissions(){
+                    TextButton(onClick=reviewAll,contentPadding=PaddingValues(horizontal=5.dp)){
+                        Text("Review all access",fontSize=12.sp,color=p.muted)
+                        Spacer(Modifier.width(3.dp));PhoneGlyph("chevron",p.muted,Modifier.size(11.dp))
+                    }
+                }
+                if(stacked)Column{primary();allPermissions()}
+                else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){primary();allPermissions()}
+            }
+        }
+        return
+    }
     if(!readiness.isDefault) {
         CardFrame(modifier.fillMaxWidth(),vertical=9) {
             Text("Choose Grapsee as your phone app",fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Medium,color=p.ink)
@@ -471,7 +518,7 @@ data class DisplayCall(
         Row(verticalAlignment=Alignment.Top) {
             val solid=entry.contact
             Box(Modifier.clickable(enabled=DialRules.normalize(entry.number)!=null,role=Role.Button,onClick=history)) {
-                CircleBadge(entry.initials,if(solid) Color.White else p.muted,if(solid) Color(0xFF147BBB) else p.chip,35,if(entry.spam) "spam" else null)
+                CircleBadge(entry.initials,if(solid) Color.White else p.muted,if(solid) Color(0xFF147BBB) else p.chip,35,if(entry.spam) "spam" else null,outlined=!solid)
             }
             Column(Modifier.weight(1f).clickable(enabled=DialRules.normalize(entry.number)!=null,role=Role.Button,onClick=history)
                 .semantics{contentDescription="Call history for ${entry.title}"}.padding(start=15.dp,end=5.dp)) {

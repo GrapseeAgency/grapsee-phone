@@ -194,11 +194,7 @@ internal fun recentRows(calls:List<DisplayCall>?,filter:RecentFilter):List<Displ
     IconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(40.dp).semantics{contentDescription=description}) {
         Box(Modifier.size(if(circle)32.dp else 26.dp).clip(CircleShape).then(if(circle)Modifier.background(p.badge)else Modifier),
             contentAlignment=Alignment.Center) {
-            if(icon=="info") {
-                Box(Modifier.size(21.dp).border(1.7.dp,tone,CircleShape),contentAlignment=Alignment.Center) {
-                    Text("i",fontWeight=FontWeight.Bold,color=tone,fontSize=13.sp)
-                }
-            } else PhoneGlyph(icon,tone,Modifier.size(20.dp))
+            PhoneGlyph(icon,tone,Modifier.size(if(icon=="info")21.dp else 20.dp))
         }
     }
 }

@@ -51,13 +51,13 @@ internal fun simNetworkDefaultLabel(routing:PhoneRoutingState,labels:Map<String,
     }
     val workflowPage=panel.isNotBlank()&&panel !in setOf("About SIM & Network","SIM & Network options")
     if(!workflowPage) Column(modifier.fillMaxSize().background(p.page)){
-        Row(Modifier.fillMaxWidth().heightIn(min=63.dp).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.fillMaxWidth().heightIn(min=75.dp).padding(start=4.dp,end=4.dp,top=5.dp),verticalAlignment=Alignment.CenterVertically){
             SimNetworkIconButton("back","Back",onBack)
-            Text("SIM & Network",Modifier.weight(1f).padding(start=6.dp,end=3.dp),color=p.ink,fontSize=16.5.sp,lineHeight=21.sp,fontWeight=FontWeight.Medium)
+            Text("SIM & Network",Modifier.weight(1f).padding(start=6.dp,end=3.dp),color=p.ink,fontSize=17.5.sp,lineHeight=22.sp,fontWeight=FontWeight.SemiBold)
             SimNetworkIconButton("info","About SIM and network",{panel="About SIM & Network"})
             SimNetworkIconButton("overflow","More options",{panel="SIM & Network options"})
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start=15.dp,end=15.dp,top=12.dp,bottom=16.dp)){
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start=14.5.dp,end=14.5.dp,top=0.dp,bottom=16.dp)){
             if(warning.isNotBlank()||notice.isNotBlank()) Text(listOf(warning,notice).filter{it.isNotBlank()}.joinToString("\n"),color=p.danger,fontSize=11.sp,lineHeight=14.sp,modifier=Modifier.padding(bottom=6.dp))
             SimNetworkSection("SIM CARDS",first=true)
             SimNetworkCard{
@@ -127,14 +127,14 @@ internal fun simNetworkDefaultLabel(routing:PhoneRoutingState,labels:Map<String,
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
         SimNetworkGraphic(icon,p.muted,Modifier.size(19.dp))
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-            Text(title,color=p.ink,fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
+            Text(title,color=p.ink,fontSize=12.5.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
             Text(detail,color=p.muted,fontSize=10.5.sp,lineHeight=13.5.sp)
         }
         if(value!=null) Box(Modifier.widthIn(max=85.dp).clip(RoundedCornerShape(5.dp))
             .background(if(value=="Available")p.badge else p.chip).padding(horizontal=7.dp,vertical=4.dp)){
             Text(value,fontSize=10.5.sp,lineHeight=13.sp,color=if(value=="Available")p.badgeInk else p.muted)
         }
-        if(onClick!=null) SimNetworkGraphic("right",p.muted.copy(alpha=0.65f),Modifier.size(15.dp))
+        if(onClick!=null&&value==null) SimNetworkGraphic("right",p.muted.copy(alpha=0.65f),Modifier.size(15.dp))
     }
 }
 @Composable private fun SimNetworkIconButton(icon:String,description:String,onClick:()->Unit){

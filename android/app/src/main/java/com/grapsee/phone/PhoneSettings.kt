@@ -18,7 +18,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -280,7 +282,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
         verticalAlignment=Alignment.CenterVertically){
         IconButton(onClick=onBack,modifier=Modifier.size(44.dp).semantics{contentDescription="Back"}){PhoneSettingGlyph("back",p.muted,Modifier.size(22.dp))}
         Column(Modifier.weight(1f).padding(start=3.5.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
-            Text(title,color=p.ink,fontSize=17.sp,lineHeight=21.sp,fontWeight=FontWeight.Medium,modifier=Modifier.semantics{heading()})
+            Text(title,color=p.ink,fontSize=17.sp,lineHeight=21.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.semantics{heading()})
             if(subtitle!=null)Text(subtitle,fontSize=11.sp,color=p.muted,lineHeight=14.sp)
         }
         if(firstIcon!=null)IconButton(onClick=onFirst,modifier=Modifier.size(44.dp).semantics{contentDescription=firstLabel}){PhoneSettingGlyph(firstIcon,p.muted,Modifier.size(20.dp))}
@@ -289,13 +291,13 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
 }
 @Composable private fun FeatureCard(content:@Composable ColumnScope.()->Unit){
     val p=phonePalette();val shape=RoundedCornerShape(11.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(p.card).border(0.65.dp,p.border,shape),content=content)
+    Column(Modifier.fillMaxWidth().shadow(1.dp,shape).clip(shape).background(p.card).border(0.65.dp,p.border,shape),content=content)
 }
 @Composable private fun FeatureSection(title:String){Text(title,fontSize=10.5.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium,color=phonePalette().muted,modifier=Modifier.fillMaxWidth().padding(start=14.5.dp).semantics{heading()})}
 @Composable private fun FeatureDivider(){HorizontalDivider(color=phonePalette().border,thickness=0.6.dp)}
 @Composable private fun FeatureRow(icon:String,title:String,summary:String,onClick:()->Unit){
     val p=phonePalette()
-    Row(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onClick).heightIn(min=44.dp).padding(horizontal=14.5.dp,vertical=6.dp),
+    Row(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onClick).heightIn(min=42.4.dp).padding(horizontal=14.5.dp,vertical=5.5.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
         PhoneSettingGlyph(icon,p.muted,Modifier.size(20.dp))
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)){
@@ -332,7 +334,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
     }
 }
 @Composable internal fun PhoneSettingGlyph(name:String,color:Color,modifier:Modifier=Modifier.size(20.dp)){
-    if(name !in setOf("sim","forward","wifi","shield","bell","accessibility","palette","gear","play","help","speaker","block")){
+    if(name !in setOf("sim","forward","wifi","shield","bell","accessibility","palette","gear","play","help","speaker","block","mic","voicemail","search","info")){
         PhoneGlyph(name,color,modifier);return
     }
     Canvas(modifier){
@@ -341,6 +343,10 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
             fun line(x:Float,y:Float,xx:Float,yy:Float,w:Float=1.8f)=drawLine(color,Offset(x,y),Offset(xx,yy),w,StrokeCap.Round)
             fun path(block:Path.()->Unit)=drawPath(Path().apply(block),color,style=stroke)
             when(name){
+                "search"->{drawCircle(color,8f,Offset(10f,10f),style=stroke);line(16f,16f,22f,22f)}
+                "info"->{drawCircle(color,10f,Offset(12f,12f),style=stroke);drawCircle(color,1.15f,Offset(12f,7f));line(12f,11f,12f,17f);line(10f,17f,14f,17f)}
+                "mic"->{drawRoundRect(color,Offset(8.2f,2f),Size(7.6f,12.7f),CornerRadius(3.8f),style=stroke);path{moveTo(4.7f,12f);lineTo(4.7f,13.4f);cubicTo(4.7f,22f,19.3f,22f,19.3f,13.4f);lineTo(19.3f,12f)};line(12f,20f,12f,23f);line(8.5f,23f,15.5f,23f)}
+                "voicemail"->{drawCircle(color,4.7f,Offset(6f,12f),style=stroke);drawCircle(color,4.7f,Offset(18f,12f),style=stroke);line(6f,16.7f,18f,16.7f)}
                 "sim"->{path{moveTo(6f,2f);lineTo(14f,2f);lineTo(20f,8f);lineTo(20f,22f);lineTo(5f,22f);lineTo(5f,3f);close()};for(x in listOf(9f,13f,17f))for(y in listOf(13f,17f))drawRect(color,Offset(x-1f,y-1f),Size(2.5f,2.8f))}
                 "forward"->{
                     path{moveTo(3.5f,4f);quadraticBezierTo(5f,2f,7f,4f);lineTo(10f,7f);lineTo(7f,10f)
@@ -349,7 +355,7 @@ internal fun phoneSettingsMatches(query:String):List<PhoneSettingEntry> =
                     path{moveTo(13f,10f);quadraticBezierTo(13f,5f,18f,5f);lineTo(22f,5f)}
                     line(18f,1.5f,22f,5f);line(22f,5f,18f,8.5f)
                 }
-                "wifi"->{drawArc(color,223f,94f,false,Offset(0f,1f),Size(24f,22f),style=stroke);drawArc(color,223f,94f,false,Offset(4f,6f),Size(16f,16f),style=stroke);drawArc(color,225f,90f,false,Offset(8f,11f),Size(8f,8f),style=stroke);drawCircle(color,1.7f,Offset(12f,21f))}
+                "wifi"->{path{moveTo(1.5f,7.5f);cubicTo(7.5f,1.5f,16.5f,1.5f,22.5f,7.5f);moveTo(5.5f,11.5f);cubicTo(9.5f,7.5f,14.5f,7.5f,18.5f,11.5f);moveTo(9f,15.5f);cubicTo(11f,13.6f,13f,13.6f,15f,15.5f)};drawCircle(color,1.7f,Offset(12f,19.5f))}
                 "shield"->path{moveTo(12f,2.5f);lineTo(21f,6f);lineTo(20f,13f);quadraticBezierTo(19f,19f,12f,22f);quadraticBezierTo(5f,19f,4f,13f);lineTo(3f,6f);close()}
                 "bell"->{path{moveTo(4f,18f);lineTo(20f,18f);lineTo(18f,15f);lineTo(18f,9f);quadraticBezierTo(18f,5f,14f,4f);lineTo(14f,2f);lineTo(10f,2f);lineTo(10f,4f);quadraticBezierTo(6f,5f,6f,9f);lineTo(6f,15f);close()};drawArc(color,0f,180f,false,Offset(9f,18f),Size(6f,5f),style=stroke)}
                 "accessibility"->{drawCircle(color,2.4f,Offset(12f,3.7f));line(3f,8f,12f,10f);line(12f,10f,21f,8f);line(12f,10f,12f,15f,2.7f);line(12f,15f,8f,22f,2.3f);line(12f,15f,16f,22f,2.3f)}

@@ -56,18 +56,17 @@ import androidx.compose.ui.unit.sp
     AccountFrame("Account & Settings",onBack,modifier,"phone-account-page",
         help={onOpen("account-info")}) {
         AccountCard {
-            Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
+            Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
                 Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(p.badge),
                         contentAlignment=Alignment.Center){AccountMailMark(p.accent)}
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                         Text("GrapMail account",
                             fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
-                        Text(if(profileReady)"Guest · Local Phone" else "Local profile status unavailable",fontSize=12.sp,lineHeight=17.sp,color=p.muted)
+                        Text(if(profileReady)"Guest · Local-only. No account connected." else "Local profile status unavailable.",
+                            fontSize=12.sp,lineHeight=16.sp,color=p.muted)
                         if(profileReady&&(profile.name.isNotBlank()||profile.email.isNotBlank()))
-                            Text(listOf(profile.name,profile.email).filter{it.isNotBlank()}.joinToString(" · "),fontSize=12.sp,lineHeight=17.sp,color=p.muted)
-                        Text("Phone is not linked. Saved numbers and calling preferences stay on this device.",
-                            fontSize=12.sp,lineHeight=17.sp,color=p.muted)
+                            Text(listOf(profile.name,profile.email).filter{it.isNotBlank()}.joinToString(" · "),fontSize=12.sp,lineHeight=16.sp,color=p.muted)
                     }
                 }
                 AccountPrimary("Edit My Card","Manage your on-device name and email",enabled=profileReady,

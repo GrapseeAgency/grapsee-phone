@@ -122,6 +122,9 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
         val compact=maxWidth<340.dp
         val scale=LocalDensity.current.fontScale
         val keySize=minOf((if(interaction.largeDialpad)76.dp else 62.dp) * scale.coerceIn(1f,1.55f),(maxWidth-48.dp)/3)
+        // Reference circle centers are x90,195,300 at width 390, not the
+        // previous x81,195,309. Keep the cluster centered and bounded on tablets.
+        val clusterWidth=minOf(maxWidth-24.dp,390.dp,maxOf(maxWidth*0.81f,keySize*3+18.dp))
         val upperHeight=maxOf(132.dp,minOf(310.dp,maxHeight-382.dp))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Column(Modifier.fillMaxWidth().heightIn(min=upperHeight).padding(horizontal=15.dp),
@@ -178,14 +181,14 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
                 setup()
             }
             HorizontalDivider(color=p.border,thickness=0.55.dp)
-            Column(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=15.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).width(clusterWidth).padding(vertical=15.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 val legends=mapOf("2" to "A B C","3" to "D E F","4" to "G H I","5" to "J K L","6" to "M N O","7" to "P Q R S","8" to "T U V","9" to "W X Y Z","0" to "+")
                 for(row in listOf(listOf("1","2","3"),listOf("4","5","6"),listOf("7","8","9"),listOf("*","0","#"))) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceAround) {
                         row.forEach { key ->
                             val description=key
                             val longAction:(()->Unit)?=if(key.all{it.isDigit()}) ({tactile();onLongDigit(key)}) else null
-                            Column(Modifier.size(keySize).clip(CircleShape).background(p.card).border(if(interaction.largeDialpad)1.4.dp else 0.65.dp,keyBorder,CircleShape)
+                            Column(Modifier.size(keySize).shadow(if(isSystemInDarkTheme())0.dp else 1.dp,CircleShape).clip(CircleShape).background(p.card).border(if(interaction.largeDialpad)1.4.dp else 0.65.dp,keyBorder,CircleShape)
                                 .combinedClickable(enabled=number.length<80,role=Role.Button,onClick={feedbackForDigit(key);onDigit(key)},
                                     onLongClickLabel=when(key) {"0"->"International prefix plus";"1"->"Voicemail";in "2".."9"->"Speed dial $key";else->null},
                                     onLongClick=longAction)
@@ -207,7 +210,7 @@ private data class Suggestion(val number:String,val title:String,val detail:Stri
                         contentAlignment=Alignment.Center){
                         PhoneGlyph("addperson",if(canSave) p.muted else p.border,Modifier.size(22.dp))
                     }
-                    val green=Color(0xFF13AF83)
+                    val green=Color(0xFF1BB884)
                     Box(Modifier.size(51.dp).shadow(if(canReview) 2.dp else 0.dp,CircleShape).clip(CircleShape)
                         .background(if(canReview) green else p.chip)
                         .clickable(enabled=canReview,role=Role.Button,onClick={tactile();onReview()})

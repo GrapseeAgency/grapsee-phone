@@ -69,7 +69,7 @@ import androidx.compose.ui.unit.sp
                 AdvancedDivider()
                 AdvancedRow("callerid","Show My Caller ID","Network controlled · Status not exposed",onClick={panel="caller-id"})
                 AdvancedDivider()
-                AdvancedRow("assist","Assisted Dialing","Unavailable · International number reviewed explicitly",toggle=true,onClick={panel="assisted"})
+                AdvancedRow("assist","Assisted Dialing","Review the exact international number",toggle=true,onClick={panel="assisted"})
                 AdvancedDivider()
                 AdvancedRow("redial","Auto-Redial","Unavailable · Calls require review",toggle=true,onClick={panel="redial"})
             }
@@ -159,7 +159,7 @@ import androidx.compose.ui.unit.sp
                 Row(Modifier.fillMaxWidth().heightIn(min=94.dp).padding(horizontal=14.5.dp,vertical=15.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
                     Image(painterResource(R.drawable.ic_phone),"Grapsee Phone app icon",Modifier.size(57.dp).clip(RoundedCornerShape(13.dp)))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                        Text("Grapsee Phone",fontSize=17.sp,lineHeight=21.sp,color=p.ink,fontWeight=FontWeight.Medium)
+                        Text("Grapsee Phone",fontSize=17.5.sp,lineHeight=22.sp,color=p.ink,fontWeight=FontWeight.SemiBold)
                         Text("Version ${version.first} · build ${version.second}",fontSize=10.5.sp,lineHeight=14.sp,color=p.muted)
                         // The source-preview status is real, not an unverifiable store/update badge.
                         Text(if(debug)"Debug build" else "Source preview",fontSize=10.sp,color=p.badgeInk,
@@ -224,7 +224,7 @@ import androidx.compose.ui.unit.sp
 }
 @Composable private fun AdvancedHeader(title:String,onBack:()->Unit,icon1:String,label1:String,action1:()->Unit,icon2:String,label2:String,action2:()->Unit){
     val p=phonePalette()
-    Row(Modifier.fillMaxWidth().heightIn(min=69.dp).padding(start=3.dp,end=4.dp,top=5.dp),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.fillMaxWidth().heightIn(min=74.dp).padding(start=3.dp,end=4.dp,top=5.dp),verticalAlignment=Alignment.CenterVertically){
         IconButton(onClick=onBack,modifier=Modifier.size(44.dp).semantics{contentDescription="Back"}){AdvancedGlyph("back",p.muted,Modifier.size(22.dp))}
         Text(title,Modifier.weight(1f).padding(start=3.5.dp).semantics{heading()},fontSize=17.sp,lineHeight=21.sp,color=p.ink,fontWeight=FontWeight.Medium)
         IconButton(onClick=action1,modifier=Modifier.size(42.dp).semantics{contentDescription=label1}){AdvancedGlyph(icon1,p.muted,Modifier.size(21.dp))}
@@ -245,15 +245,15 @@ import androidx.compose.ui.unit.sp
 @Composable private fun AdvancedDivider(){HorizontalDivider(color=phonePalette().border,thickness=0.55.dp)}
 @Composable private fun AdvancedRow(icon:String,title:String,detail:String,toggle:Boolean=false,onClick:()->Unit){
     val p=phonePalette()
-    Row(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onClick).heightIn(min=46.dp).padding(horizontal=14.5.dp,vertical=8.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-        AdvancedGlyph(icon,p.muted,Modifier.size(19.dp))
+    Row(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onClick).heightIn(min=45.5.dp).padding(horizontal=14.5.dp,vertical=6.5.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.5.dp)){
+        AdvancedGlyph(icon,p.muted,Modifier.size(20.dp))
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
             Text(title,color=p.ink,fontSize=12.6.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
             Text(detail,color=p.muted,fontSize=10.5.sp,lineHeight=14.sp)
         }
         if(toggle) PhoneCapabilityStatus("Unavailable")
-        AdvancedGlyph("chevron",p.muted.copy(alpha=0.55f),Modifier.size(14.dp))
+        else AdvancedGlyph("chevron",p.muted.copy(alpha=0.55f),Modifier.size(14.dp))
     }
 }
 @Composable private fun AboutInfo(title:String,detail:String,value:String){
@@ -287,8 +287,8 @@ import androidx.compose.ui.unit.sp
             fun path(block:Path.()->Unit)=drawPath(Path().apply(block),color,style=stroke)
             fun circle(x:Float,y:Float,r:Float)=drawCircle(color,r,Offset(x,y),style=stroke)
             when(name){
-                "callerid"->{path{moveTo(5f,2f);lineTo(19f,2f);lineTo(20f,5f);lineTo(20f,22f);lineTo(4f,22f);lineTo(4f,5f);close()};circle(12f,10f,3f);path{moveTo(7f,20f);quadraticBezierTo(12f,13f,17f,20f)}}
-                "assist"->{path{moveTo(3f,3f);lineTo(8f,7f);lineTo(6f,11f);quadraticBezierTo(9f,16f,14f,18f);lineTo(18f,15f);lineTo(22f,19f);quadraticBezierTo(20f,22f,17f,22f);quadraticBezierTo(6f,20f,2f,8f);close()};line(16f,2f,21f,2f);line(21f,2f,21f,7f);line(21f,2f,13f,10f)}
+                "callerid"->{path{moveTo(9f,5f);lineTo(5f,5f);quadraticBezierTo(3.5f,5f,3.5f,7f);lineTo(3.5f,21f);quadraticBezierTo(3.5f,23f,5.5f,23f);lineTo(18.5f,23f);quadraticBezierTo(20.5f,23f,20.5f,21f);lineTo(20.5f,7f);quadraticBezierTo(20.5f,5f,18.5f,5f);lineTo(15f,5f)};path{moveTo(9f,2f);lineTo(15f,2f);lineTo(15f,7f);lineTo(9f,7f);close()};circle(12f,12f,3f);path{moveTo(7f,21f);quadraticBezierTo(12f,14f,17f,21f)}}
+                "assist"->{path{moveTo(3f,3f);lineTo(8f,7f);lineTo(6f,11f);quadraticBezierTo(9f,16f,14f,18f);lineTo(18f,15f);lineTo(22f,19f);quadraticBezierTo(20f,22f,17f,22f);quadraticBezierTo(6f,20f,2f,8f);close()};line(13f,3f,13f,10f);line(13f,10f,20f,10f);line(13f,10f,21f,2f)}
                 "redial"->{path{moveTo(3f,10f);lineTo(3f,6f);lineTo(20f,6f)};line(16f,2f,20f,6f);line(20f,6f,16f,10f);path{moveTo(21f,14f);lineTo(21f,19f);lineTo(4f,19f)};line(8f,15f,4f,19f);line(4f,19f,8f,23f)}
                 "sim"->{path{moveTo(5f,2f);lineTo(14f,2f);lineTo(20f,8f);lineTo(20f,22f);lineTo(5f,22f);close()};for(x in listOf(9f,13f,17f))for(y in listOf(13f,17f))drawRect(color,Offset(x-1f,y-1f),Size(2.3f,2.5f))}
                 "tower"->{line(12f,7f,6f,22f);line(12f,7f,18f,22f);line(8f,16f,16f,16f);line(10f,11f,14f,11f);drawArc(color,125f,100f,false,Offset(4f,0f),Size(11f,13f),style=stroke);drawArc(color,-45f,100f,false,Offset(9f,0f),Size(11f,13f),style=stroke);circle(12f,5f,1.2f)}

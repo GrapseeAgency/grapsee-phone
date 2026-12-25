@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
@@ -111,10 +112,10 @@ import kotlinx.coroutines.launch
                                 }
                                 Column(Modifier.weight(1f)){
                                     Text(profile.name.ifBlank{"My Card"},fontSize=14.sp,fontWeight=FontWeight.Medium,color=p.ink,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                    Text(if(profile.email.isNotBlank()) "My Card · "+profile.email else "My Card · Local profile",color=p.muted,fontSize=11.5.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                    Text(if(profile.email.isNotBlank()) "My Card · "+profile.email else if(profile.name.isBlank())"Local profile · On device" else "My Card · Local profile",color=p.muted,fontSize=11.5.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                                 }
-                                PhoneGlyph("note",p.muted,Modifier.size(16.dp))
-                                Text("›",color=p.muted,fontSize=22.sp)
+                                PhoneGlyph("edit",p.muted,Modifier.size(16.dp))
+                                PhoneGlyph("chevron",p.muted,Modifier.size(14.dp))
                             }
                         }
                     }
@@ -168,8 +169,10 @@ import kotlinx.coroutines.launch
                     }
                 }
             }
-            FloatingActionButton(onClick=onAdd,modifier=Modifier.align(Alignment.BottomEnd).padding(end=15.dp,bottom=15.dp),shape=CircleShape,containerColor=p.accent,contentColor=Color.White){
-                PhoneGlyph("plus",Color.White,Modifier.size(23.dp))
+            Box(Modifier.align(Alignment.BottomEnd).padding(end=15.dp,bottom=14.dp).size(52.dp).shadow(3.dp,CircleShape)
+                .clip(CircleShape).background(Color(0xFF255EE3)).clickable(role=Role.Button,onClick=onAdd)
+                .semantics{contentDescription="Add saved contact"},contentAlignment=Alignment.Center){
+                PhoneGlyph("plus",Color.White,Modifier.size(25.dp))
             }
         }
     }

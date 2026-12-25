@@ -39,17 +39,16 @@ import androidx.compose.ui.unit.sp
     val p=phonePalette()
     BackHandler(onBack=onDismissRequest)
     Column(modifier.fillMaxSize().background(p.page).testTag("phoneWorkflowPage")){
-        Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.fillMaxWidth().heightIn(min=69.dp).padding(start=5.dp,end=5.dp,top=5.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=onDismissRequest,modifier=Modifier.semantics{contentDescription="Back"}){
                 PhoneGlyph("back",p.muted,Modifier.size(22.dp))
             }
             Box(Modifier.weight(1f).padding(end=12.dp).semantics{heading()}){
-                ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(color=p.ink)){title()}
+                ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(color=p.ink,fontSize=17.5.sp,lineHeight=22.sp,fontWeight=FontWeight.SemiBold)){title()}
             }
         }
-        HorizontalDivider(color=p.border,thickness=.7.dp)
         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.TopCenter){
-            Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=13.dp),
+            Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=14.5.dp,vertical=10.dp),
                 verticalArrangement=Arrangement.spacedBy(11.dp)){
                 val shape=RoundedCornerShape(12.dp)
                 Surface(shape=shape,color=p.card,contentColor=p.ink,
@@ -62,10 +61,12 @@ import androidx.compose.ui.unit.sp
         }
         HorizontalDivider(color=p.border,thickness=.65.dp)
         Surface(color=p.card,modifier=Modifier.fillMaxWidth()){
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=8.dp),
-                horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
-                dismissButton?.invoke()
-                confirmButton()
+            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd){
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=8.dp),
+                    horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
+                    dismissButton?.invoke()
+                    confirmButton()
+                }
             }
         }
     }

@@ -107,16 +107,16 @@ import kotlinx.coroutines.withContext
                 QuickCard {
                     current.templates.forEachIndexed{row,text->
                         if(row>0)HorizontalDivider(color=p.border,thickness=0.55.dp)
-                        Row(Modifier.fillMaxWidth().heightIn(min=if(largeText)48.dp else 37.dp).padding(horizontal=11.dp),
-                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min=if(largeText)48.dp else 37.dp).padding(horizontal=4.dp),
+                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(0.dp)) {
                             IconButton(onClick={index=row;panel="reorder"},enabled=!busy,
-                                modifier=Modifier.size(if(largeText)40.dp else 24.dp).semantics{contentDescription="Reorder response ${row+1}"}) {
+                                modifier=Modifier.size(width=if(largeText)48.dp else 36.dp,height=if(largeText)48.dp else 37.dp).semantics{contentDescription="Reorder response ${row+1}"}) {
                                 QuickIcon("reorder",p.muted,Modifier.size(18.dp))
                             }
-                            Text(text,color=p.ink,fontSize=13.sp,lineHeight=16.5.sp,letterSpacing=0.sp,
+                            Text(text,color=p.ink,fontSize=12.8.sp,lineHeight=16.sp,letterSpacing=0.sp,
                                 modifier=Modifier.weight(1f).padding(vertical=7.dp))
                             IconButton(onClick={edit(row)},enabled=!busy,
-                                modifier=Modifier.size(if(largeText)40.dp else 26.dp).semantics{contentDescription="Edit response ${row+1}"}) {
+                                modifier=Modifier.size(width=if(largeText)48.dp else 36.dp,height=if(largeText)48.dp else 37.dp).semantics{contentDescription="Edit response ${row+1}"}) {
                                 QuickIcon("edit",p.muted,Modifier.size(17.dp))
                             }
                         }

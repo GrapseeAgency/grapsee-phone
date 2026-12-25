@@ -69,13 +69,13 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
         if(!accessibility) while(true){volume=currentRingVolume(context);delay(1500)}
     }
     if(panel.isBlank())Column(modifier.fillMaxSize().background(p.page)){
-        Row(Modifier.fillMaxWidth().heightIn(min=63.dp).padding(start=4.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.fillMaxWidth().heightIn(min=75.dp).padding(start=4.dp,end=4.dp,top=5.dp),verticalAlignment=Alignment.CenterVertically){
             AudioIconButton("back","Back",onBack)
-            Text(if(accessibility)"Accessibility" else "Sounds & Vibration",Modifier.weight(1f).padding(start=6.dp,end=3.dp),fontSize=16.5.sp,lineHeight=21.sp,fontWeight=FontWeight.Medium,color=p.ink)
+            Text(if(accessibility)"Accessibility" else "Sounds & Vibration",Modifier.weight(1f).padding(start=6.dp,end=3.dp),fontSize=17.5.sp,lineHeight=22.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
             AudioIconButton(if(accessibility)"info" else "wave","About settings",{panel="info"})
             AudioIconButton("overflow","More options",{panel="menu"})
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start=15.dp,end=15.dp,top=12.dp,bottom=16.dp)){
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start=14.5.dp,end=14.5.dp,top=0.dp,bottom=16.dp)){
             if(warning.isNotBlank()||issue.isNotBlank()) Text(listOf(warning,issue).filter{it.isNotBlank()}.joinToString("\n"),color=p.danger,fontSize=11.5.sp)
             if(!accessibility){
                 AudioSection("RINGING",first=true)
@@ -155,7 +155,7 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
 @Composable private fun AudioLabels(title:String,detail:String,modifier:Modifier){
     val p=phonePalette()
     Column(modifier,verticalArrangement=Arrangement.spacedBy(1.5.dp)){
-        Text(title,color=p.ink,fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
+        Text(title,color=p.ink,fontSize=12.5.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
         Text(detail,color=p.muted,fontSize=10.5.sp,lineHeight=13.5.sp)
     }
 }
@@ -176,7 +176,7 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
         if(value.isNotBlank()) Box(Modifier.widthIn(max=85.dp).clip(RoundedCornerShape(5.dp)).background(p.chip).padding(horizontal=5.dp,vertical=3.dp)){
             Text(value,color=p.muted,fontSize=10.sp,lineHeight=12.5.sp)
         }
-        if(onClick!=null) AudioGraphic("right",p.muted.copy(alpha=0.65f),Modifier.size(13.dp))
+        if(onClick!=null&&value.isBlank()) AudioGraphic("right",p.muted.copy(alpha=0.65f),Modifier.size(13.dp))
     }
 }
 @Composable private fun AudioHaptic(selected:PhoneHaptic,onChange:(PhoneHaptic)->Unit){
@@ -203,14 +203,14 @@ private fun currentRingVolume(context:Context):Float?=runCatching{
     if(LocalDensity.current.fontScale>1.5f){
         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             choices.forEach{(value,label)->
-                Text(label,color=if(selected==value)Color.White else p.muted,fontSize=10.sp,lineHeight=13.sp,
+                Text(label,color=if(selected==value)MaterialTheme.colorScheme.onPrimary else p.muted,fontSize=10.sp,lineHeight=13.sp,
                     modifier=Modifier.clip(CircleShape).background(if(selected==value)p.accent else p.page).border(0.65.dp,p.border,CircleShape)
                         .selectable(selected=selected==value,role=Role.RadioButton){onChange(value)}.padding(horizontal=9.dp,vertical=5.dp))
             }
         }
     }else Row(Modifier.clip(CircleShape).background(p.page).border(0.65.dp,p.border,CircleShape)){
         choices.forEach{(value,label)->
-            Text(label,color=if(selected==value)Color.White else p.muted,fontSize=10.sp,lineHeight=13.sp,
+            Text(label,color=if(selected==value)MaterialTheme.colorScheme.onPrimary else p.muted,fontSize=10.sp,lineHeight=13.sp,
                 modifier=Modifier.heightIn(min=22.dp).clip(CircleShape).background(if(selected==value)p.accent else Color.Transparent)
                     .selectable(selected=selected==value,role=Role.RadioButton){onChange(value)}.padding(horizontal=8.dp,vertical=4.dp))
         }
